@@ -56,20 +56,26 @@ const list = (v) => (Array.isArray(v) ? v.join(', ') : v == null ? '-' : String(
 // newlines or shell syntax could otherwise be pasted into a terminal). All live v22 names match.
 export const SAFE_NAME = /^[A-Za-z0-9_:.\-]{1,128}$/;
 
-export function copyName(text) {
-  const btn = el('button', { type: 'button', class: 'copy', title: 'Click to copy', text });
+// Custom field names are free text (spaces, umlauts). Only control and format characters are refused.
+export const SAFE_CUSTOM_NAME = /^[^\p{C}]{1,200}$/u;
+
+// A muted button that shows `label` and copies `value` (when it passes `safe`), saying "Copied" for a second.
+export function copyButton(label, value, { safe = SAFE_NAME, title = 'Click to copy' } = {}) {
+  const btn = el('button', { type: 'button', class: 'copy', title, text: label });
   btn.addEventListener('click', async () => {
-    if (!SAFE_NAME.test(text)) return;
+    if (!safe.test(value)) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
     } catch {
       return;
     }
     btn.textContent = 'Copied';
-    setTimeout(() => { btn.textContent = text; }, 1000);
+    setTimeout(() => { btn.textContent = label; }, 1000);
   });
   return btn;
 }
+
+export const copyName = (text, safe = SAFE_NAME) => copyButton(text, text, { safe });
 
 export function renderDetailHead(container, obj, detail) {
   container.replaceChildren(
@@ -113,7 +119,7 @@ export function renderItems(container, entries, { expanded, onToggle, resolveCod
         el('button', { type: 'button', class: 'toggle', 'aria-expanded': String(open), onClick: () => onToggle(name) },
           ...(attrs.custom ? [el('span', { class: 'badge', text: 'custom' })] : []),
           el('strong', { class: 'pretty', text: attrs.label || name })),
-        copyName(name)),
+        copyName(name, attrs.custom ? SAFE_CUSTOM_NAME : SAFE_NAME)),
     );
     if (open && attrs.custom) {
       const node = customDetail?.(attrs);

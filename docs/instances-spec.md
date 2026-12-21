@@ -137,9 +137,10 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 8. Display, merge and selection
 
-- Row: label on the far left, field name (the "API name") on the far right. No `DE:` prefix. A badge before the label marks a custom field.
+- Row: label on the far left, field name (the "API name") on the far right. Custom fields show the name as `DE:{name}` (changed 2026-12-21; the earlier "no `DE:` prefix" decision is superseded). A badge before the label marks a custom field.
+- Copy on click: the API name copies `DE:{name}`; the parameter ID copies the ID; a form name copies the form ID.
 - Null label (descriptive text fields): show the name in the label position.
-- Sort: one list, always sorted by name (case-insensitive), with or without an instance. Custom fields sit among the built-in fields.
+- Sort: one list, always sorted by name (case-insensitive), with or without an instance. Custom fields sit among the built-in fields. The sort key is the name without `DE:`.
 - Search matches label and name of custom fields as it does for built-in fields.
 - Merge key: `objTypes`. A field shows under every object type of every form it is on. `catObjCode` is not used.
 - The dropdown selects one instance. The Fields tab shows built-in fields plus the custom fields of the selected instance only. A change of instance replaces the custom fields. No data from the previous instance stays in memory.
@@ -180,7 +181,7 @@ categoryParameters:parameter:fieldDefinition:*
 ## 10. Decision log (2026-12-21)
 
 - A form's `objTypes` decides where a field shows. Confirmed.
-- No `DE:` prefix in the display. Confirmed.
+- No `DE:` prefix in the display. Confirmed, then reversed 2026-12-21: custom fields show `DE:{name}`.
 - One name-sorted list with a badge for custom fields. Confirmed.
 - Name clash handling: badge only. Confirmed.
 - Field query: the revised query, `configurations` dropped. Confirmed.

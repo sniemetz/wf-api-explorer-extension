@@ -10,13 +10,13 @@ const F = (id, name, label) => ({ id, name, label });
 test('built-in and custom entries are merged and sorted by name, case-insensitive', () => {
   const r = record({ P1: F('P1', 'DE:Zeta', 'Zeta'), P2: F('P2', 'budget', 'Budget') }, { PROJ: ['P1', 'P2'] });
   const out = mergeFields(builtIn(), r, 'PROJ');
-  assert.deepEqual(out.map(([n]) => n), ['actualCost', 'budget', 'DE:Zeta', 'ID', 'name']);
+  assert.deepEqual(out.map(([n]) => n), ['actualCost', 'DE:budget', 'DE:Zeta', 'ID', 'name']);
 });
 
 test('custom entry carries label, custom flag and paramId', () => {
   const r = record({ P1: F('P1', 'budget', 'Budget') }, { PROJ: ['P1'] });
   const entry = mergeFields([], r, 'PROJ')[0];
-  assert.deepEqual(entry, ['budget', { label: 'Budget', custom: true, paramId: 'P1' }]);
+  assert.deepEqual(entry, ['DE:budget', { label: 'Budget', custom: true, paramId: 'P1', sortKey: 'budget' }]);
 });
 
 test('null label falls back to the name', () => {
@@ -24,12 +24,28 @@ test('null label falls back to the name', () => {
   assert.equal(mergeFields([], r, 'PROJ')[0][1].label, 'DE:note');
 });
 
-test('a name clash keeps both entries, built-in first, custom flagged', () => {
+test('a custom field named like a built-in one shows as DE:name next to it, flagged', () => {
   const r = record({ P1: F('P1', 'name', 'My name') }, { PROJ: ['P1'] });
-  const out = mergeFields(builtIn(), r, 'PROJ').filter(([n]) => n === 'name');
-  assert.equal(out.length, 2);
-  assert.equal(out[0][1].custom, undefined);
-  assert.equal(out[1][1].custom, true);
+  const out = mergeFields(builtIn(), r, 'PROJ');
+  assert.deepEqual(out.map(([n]) => n), ['actualCost', 'ID', 'name', 'DE:name']);
+  assert.equal(out[2][1].custom, undefined);
+  assert.equal(out[3][1].custom, true);
+});
+
+test('a name that already starts with DE: is not prefixed twice', () => {
+  const r = record({ P1: F('P1', 'DE:Zeta', 'Zeta') }, { PROJ: ['P1'] });
+  assert.equal(mergeFields([], r, 'PROJ')[0][0], 'DE:Zeta');
+});
+
+test('sorting uses the name without the DE: prefix, so custom fields sit among built-in ones', () => {
+  const r = record({ P1: F('P1', 'budget', 'Budget'), P2: F('P2', 'zzz', 'Z') }, { PROJ: ['P1', 'P2'] });
+  const out = mergeFields([['actualCost', {}], ['cost', {}], ['name', {}]], r, 'PROJ');
+  assert.deepEqual(out.map(([n]) => n), ['actualCost', 'DE:budget', 'cost', 'name', 'DE:zzz']);
+});
+
+test('on equal sort keys the built-in entry comes first', () => {
+  const r = record({ P1: F('P1', 'cost', 'Cost') }, { PROJ: ['P1'] });
+  assert.deepEqual(mergeFields([['cost', {}]], r, 'PROJ').map(([n]) => n), ['cost', 'DE:cost']);
 });
 
 test('record null returns the built-in entries sorted', () => {
