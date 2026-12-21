@@ -104,17 +104,21 @@ function valueNode(key, value, resolveCode, onLink) {
   return document.createTextNode(String(value));
 }
 
-export function renderItems(container, entries, { expanded, onToggle, resolveCode, onLink, visibleAttrs }) {
+export function renderItems(container, entries, { expanded, onToggle, resolveCode, onLink, visibleAttrs, customDetail }) {
   container.replaceChildren(...entries.map(([name, attrs]) => {
     const open = expanded.has(name);
     // The label toggles the item; the API name is a separate button that copies it.
     const item = el('div', { class: 'item' },
       el('div', { class: 'itemhead' },
         el('button', { type: 'button', class: 'toggle', 'aria-expanded': String(open), onClick: () => onToggle(name) },
+          ...(attrs.custom ? [el('span', { class: 'badge', text: 'custom' })] : []),
           el('strong', { class: 'pretty', text: attrs.label || name })),
         copyName(name)),
     );
-    if (open) {
+    if (open && attrs.custom) {
+      const node = customDetail?.(attrs);
+      if (node) item.append(node);
+    } else if (open) {
       const shown = visibleAttrs(attrs);
       if (!shown.length) {
         item.append(el('div', { class: 'attrs-empty', text: 'No details in metadata' }));

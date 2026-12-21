@@ -34,3 +34,20 @@ export function parseWfDate(s) {
   const d = new Date(`${m[1]}.${m[2]}${m[3]}${m[4]}:${m[5]}`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+const asText = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+// What the detail view of one stored custom field shows. The field definition keys are listed as
+// they come (non-empty only): their names are not fixed by the spec, so nothing is guessed here.
+export function describeCustomField(field) {
+  const type = displayTypeName(field.displayType);
+  const forms = field.forms ?? [];
+  return {
+    id: field.id,
+    typeText: field.dataType ? `${type} (${field.dataType})` : type,
+    forms: forms.map((f) => f.name),
+    expressions: forms.filter((f) => f.expression).map((f) => ({ form: f.name, expression: f.expression })),
+    definition: Object.entries(field.definition ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, asText(v)]),
+    lastModified: parseWfDate(field.lastUpdate),
+  };
+}

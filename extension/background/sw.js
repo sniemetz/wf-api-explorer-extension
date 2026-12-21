@@ -11,6 +11,7 @@ import { registerConnect } from './connect.js';
 import { createFieldStore } from '../lib/fieldStore.js';
 import { createInstanceStore } from '../lib/instanceStore.js';
 import { createFieldsJob } from '../lib/fieldsJob.js';
+import { loadOptions } from '../lib/optionsLoader.js';
 import { createRefreshJob } from '../lib/refreshJob.js';
 
 const fetchFn = fetchWithTimeout();
@@ -63,7 +64,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   prefetchFromCache({ host: HOST, version: msg.version, cache, sync }).catch(log('prefetch'));
 });
 
-// Instance connect flow (login window, probes) and the custom field pull. The options handler comes in a later task.
+// Instance connect flow (login window, probes), the custom field pull and the lazy options load.
 const instanceApi = createInstanceApi(fetchSession());
 const fieldStore = createFieldStore(chrome.storage.local);
 const instanceStore = createInstanceStore(chrome.storage.local);
@@ -75,5 +76,6 @@ registerConnect({
       fieldsJob.start(m.instanceId, m.origin, m.version).catch(log('fields pull'));
       return { started: true };
     },
+    'inst-options': (m) => loadOptions({ fieldStore, api: instanceApi, instanceId: m.instanceId, origin: m.origin, version: m.version, paramId: m.paramId }),
   },
 });

@@ -90,3 +90,11 @@ main[hidden], #bottomRow[hidden] { display: none; }
 #bottomRow label { display: flex; align-items: center; gap: 4px; }
 #instFetched { color: var(--muted); }
 #instStatus { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Custom fields */
+.badge { display: inline-block; font-size: 10px; line-height: 1; padding: 2px 4px; margin-right: 6px; border: 1px solid var(--accent); border-radius: 3px; color: var(--accent); vertical-align: middle; }
+.optbox { max-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); padding: 2px 6px; }
+.optbox.err { max-height: none; }
+.opt { padding: 1px 0; }
+.expr { margin: 0; max-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); padding: 4px 6px; font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.item .attrs .small { font-size: 10px; }

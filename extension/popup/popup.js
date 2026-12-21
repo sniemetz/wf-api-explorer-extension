@@ -10,7 +10,10 @@ import { TABS, tabEntries, visibleAttrs, searchPlaceholder } from '../lib/detail
 import { STATUS_KEY, describeStatus } from '../lib/refreshJob.js';
 import { createFieldStore } from '../lib/fieldStore.js';
 import { createInstanceStore } from '../lib/instanceStore.js';
-import { toApiVersion } from '../lib/instance.js';
+import { toApiVersion, makeInstance } from '../lib/instance.js';
+import { mergeFields } from '../lib/mergeFields.js';
+import { describeCustomField } from '../lib/fieldPresentation.js';
+import { renderCustomDetail } from './customDetail.js';
 import { initInstances } from './instances.js';
 import { renderObjectList, showMessage, debounce, renderDetailHead, renderTabs, renderItems } from './render.js';
 
@@ -32,7 +35,7 @@ const dom = {
 };
 
 const state = {
-  ver: null, apiVer: null, objects: [], selected: null, listToken: 0,
+  ver: null, apiVer: null, record: null, instanceId: null, optionsMem: new Map(), objects: [], selected: null, listToken: 0,
   detailToken: 0, detail: null, tab: 'fields', expanded: new Set(),
 };
 
@@ -77,9 +80,64 @@ function applyList(entry) {
   renderList();
 }
 
+// The Fields tab shows the built-in fields plus the custom fields of the selected instance, one list sorted by name.
+const entriesFor = (key) => (key === 'fields'
+  ? mergeFields(tabEntries(state.detail, 'fields'), state.record, state.selected?.objCode)
+  : tabEntries(state.detail, key));
+
+// Only the selected instance is held in memory; a change of instance replaces the record and drops the options.
+async function loadRecord() {
+  const id = await instanceStore.getSelected();
+  state.optionsMem = new Map();
+  state.instanceId = id;
+  state.record = id ? (await fieldStore.get(id)) ?? null : null;
+}
+
+// Options load when a custom row is opened: from the stored cache, else through the worker (host access is granted there).
+function loadFieldOptions(field) {
+  const mem = state.optionsMem;
+  const instanceId = state.instanceId;
+  mem.set(field.id, { status: 'loading' });
+  (async () => {
+    let entry;
+    try {
+      const cached = await fieldStore.getOptions(instanceId, field.id);
+      const inst = (await instanceStore.list()).find((i) => i.id === instanceId);
+      const made = inst && makeInstance(inst.domain, inst.env);
+      if (cached !== undefined) {
+        entry = { status: 'ok', options: cached };
+      } else if (!made || !state.apiVer) {
+        entry = { status: 'error', reason: 'network' };
+      } else {
+        const r = await chrome.runtime.sendMessage({ type: 'inst-options', instanceId, origin: made.origin, version: state.apiVer, paramId: field.id });
+        entry = r?.ok ? { status: 'ok', options: r.options } : { status: 'error', reason: r?.reason ?? 'network' };
+      }
+    } catch {
+      entry = { status: 'error', reason: 'network' };
+    }
+    if (state.optionsMem !== mem) return;
+    mem.set(field.id, entry);
+    if (state.detail) {
+      const top = dom.items.scrollTop;
+      renderItemsView();
+      dom.items.scrollTop = top;
+    }
+  })();
+}
+
+function customDetail(attrs) {
+  const field = state.record && Object.hasOwn(state.record.fields, attrs.paramId) ? state.record.fields[attrs.paramId] : null;
+  if (!field) return null;
+  if (!state.optionsMem.has(field.id)) loadFieldOptions(field);
+  return renderCustomDetail(describeCustomField(field), state.optionsMem.get(field.id), () => {
+    state.optionsMem.delete(field.id);
+    renderItemsView();
+  });
+}
+
 function renderItemsView() {
   if (!state.detail) return;
-  const entries = tabEntries(state.detail, state.tab);
+  const entries = entriesFor(state.tab);
   if (!entries.length) return showMessage(dom.items, 'empty', { text: 'No items' });
   const filtered = filterItems(entries, dom.tabSearch.value);
   if (!filtered.length) return showMessage(dom.items, 'empty', { text: 'No items match' });
@@ -96,12 +154,13 @@ function renderItemsView() {
       if (target) selectObject(target);
     },
     visibleAttrs,
+    customDetail,
   });
 }
 
 function renderTabsView() {
   dom.tabSearch.placeholder = dom.tabSearch.ariaLabel = searchPlaceholder(state.tab);
-  const counts = Object.fromEntries(TABS.map((t) => [t.key, tabEntries(state.detail, t.key).length]));
+  const counts = Object.fromEntries(TABS.map((t) => [t.key, entriesFor(t.key).length]));
   renderTabs(dom.tabs, TABS, counts, state.tab, (key) => {
     state.tab = key;
     state.expanded.clear();
@@ -215,8 +274,11 @@ function fillVersions(options, selected) {
 
 // Instance requests use the extension default version in the form 'v23.0' (null when unknown).
 const setApiVersion = (options) => { state.apiVer = toApiVersion(defaultVersion(options)?.value); };
-// The selected instance or its stored fields changed. The Fields tab picks this up in a later task.
-const onInstanceChange = () => {};
+// The selected instance or its stored fields changed: reload the record and redraw the Fields tab.
+async function onInstanceChange() {
+  await loadRecord();
+  if (state.detail) { renderTabsView(); renderItemsView(); }
+}
 const instances = initInstances({ dom, instanceStore, fieldStore, getVersion: () => state.apiVer, onChange: onInstanceChange });
 
 let typedEarly = false; // user typed before the saved view was restored
@@ -233,7 +295,8 @@ async function init() {
   state.ver = options.some((o) => o.value === selectedVersion) ? selectedVersion : defaultVersion(options).value;
   fillVersions(options, state.ver);
   setApiVersion(options);
-  instances.load().catch(() => {});
+  await instances.load().catch(() => {});
+  await loadRecord();
   const { view } = await chrome.storage.local.get('view');
   const sameVersion = view?.ver === state.ver;
   if (sameVersion && !typedEarly) {
