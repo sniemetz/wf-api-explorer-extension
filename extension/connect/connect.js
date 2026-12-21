@@ -1,6 +1,7 @@
-// SPIKE (branch poll-instances): connect-instance window. Throwaway code.
-const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
-const VER_RE = /^v\d+\.\d+$/;
+// Connect window: permission -> authentication -> validation for one Workfront instance (spec sec 4).
+import { ORIGIN_RE, VERSION_RE } from '../lib/instance.js';
+import { probeStatus, afterProbe } from '../lib/connectFlow.js';
+
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const origin = q.get('origin');
@@ -15,6 +16,7 @@ function step(id, state, text) {
 }
 const show = (id, on) => { $(id).hidden = !on; };
 const send = (m) => chrome.runtime.sendMessage({ ...m, origin, version });
+const isAuthed = (r) => afterProbe(probeStatus(r ?? { status: 0, count: null })) === 'authed';
 
 function fail(text) {
   $('msg').textContent = text;
@@ -25,13 +27,14 @@ function fail(text) {
 
 async function validate() {
   step('sVal', 'wait');
-  const r = await send({ type: 'spike-check' });
-  if (r?.ok) {
-    step('sVal', 'ok', `Validation: active custom fields = ${r.count ?? 'n/a'} (HTTP 200)`);
+  const r = await send({ type: 'inst-probe' });
+  if (isAuthed(r)) {
+    step('sVal', 'ok', `Validation: active custom fields = ${r.count} (HTTP 200)`);
     const none = r.count === 0;
+    const name = new URL(origin).hostname.replace(/\.workfront\.com$/, '');
     $('msg').textContent = none
-      ? `${new URL(origin).hostname} is authenticated, but no custom fields are available to this user.`
-      : `${new URL(origin).hostname} is authenticated.`;
+      ? `${name} is authenticated, but no custom fields are available to this user.`
+      : `${name} is authenticated.`;
     $('msg').className = none ? 'wait' : 'ok';
     show('close', true);
     show('retry', false);
@@ -43,7 +46,7 @@ async function validate() {
 
 async function startLogin() {
   step('sAuth', 'wait', 'Authentication: complete the login in the login window');
-  const r = await send({ type: 'spike-login', screenW: screen.availWidth, screenH: screen.availHeight, connect: true });
+  const r = await send({ type: 'inst-login', screenW: screen.availWidth, screenH: screen.availHeight });
   if (!r?.ok) { step('sAuth', 'bad'); fail('Could not open the login window.'); }
 }
 
@@ -53,6 +56,7 @@ async function ensurePermission() {
   step('sPerm', 'wait', 'Access permission: click "Grant access"');
   show('grant', true);
   return new Promise((resolve) => {
+    // permissions.request needs a click inside this page.
     $('grant').onclick = async () => {
       const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
       show('grant', false);
@@ -70,10 +74,13 @@ async function run() {
   step('sAuth', 'idle', 'Authentication');
   step('sVal', 'idle', 'Validation (active custom fields)');
   if (!(await ensurePermission())) { fail('Access was not granted.'); return; }
-  // Already authenticated? Then no login window is needed.
+  // Already authenticated? Then no login window is needed (spec D7).
   step('sAuth', 'wait', 'Authentication: checking session');
-  const r = await send({ type: 'spike-check' });
-  if (r?.ok) { step('sAuth', 'ok', 'Authentication: session found'); await validate(); return; }
+  if (isAuthed(await send({ type: 'inst-probe' }))) {
+    step('sAuth', 'ok', 'Authentication: session found');
+    await validate();
+    return;
+  }
   await startLogin();
 }
 
@@ -87,7 +94,7 @@ chrome.storage.onChanged.addListener((c) => {
 $('retry').onclick = () => run();
 $('close').onclick = () => window.close();
 
-if (!ORIGIN_RE.test(origin || '') || !VER_RE.test(version || '')) {
+if (!ORIGIN_RE.test(origin || '') || !VERSION_RE.test(version || '')) {
   $('msg').textContent = 'Invalid instance in URL.';
   $('msg').className = 'bad';
 } else {
