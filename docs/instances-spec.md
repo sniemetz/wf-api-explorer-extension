@@ -102,20 +102,23 @@ categoryParameters:parameter:dataType,
 categoryParameters:parameter:isActive,
 categoryParameters:parameter:label,
 categoryParameters:parameter:lastUpdateDate,
-categoryParameters:parameter:parameterOptions:label,
-categoryParameters:parameter:parameterOptions:value,
 categoryParameters:parameter:fieldDefinition:*
   &$$FIRST={n}&$$LIMIT={page}
 ```
 
-(One line in the real request, comma separated, no spaces.)
+(One line in the real request, comma separated, no spaces. Options are not requested here: they load lazily, see below.)
 
 - Why forms: a field is discoverable only when it is on a form. The API enforces this.
 - Count first: `GET {origin}/attask/api/{version}/category/count`. Use it to drive paging and progress ("page 3 of 11"). Not yet tested.
 - Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 50 forms. Run pages one after the other (existing low-parallelism pace).
 - `configurations` is always empty. Do not request it.
 - The API returns `ID` and `objCode` inside every option even when only `label` and `value` are requested. They cannot be skipped. Drop them when storing.
-- Option `value` equals `label` in 90% of rows. Keep `value`; it differs in 10%.
+- Options load lazily, per field, when the user opens the detail view:
+  `GET {origin}/attask/api/{version}/param/{ID}?fields=parameterOptions:label,parameterOptions:value`
+  (the user's form was `?fields=parameterOptions:*`; use the narrower list if the API accepts it).
+  - Option `value` equals `label` in 90% of rows. Keep `value`; it differs in 10%.
+  - Show a loading state in the options box. Show an error with a retry link on 401 or network failure.
+  - Options are not searchable.
 - `lastUpdateDate` format: `2026-10-05T14:18:20:908+0200` (colon before the milliseconds). Parse with a custom function.
 - Results by instance size (measured):
 
@@ -126,8 +129,8 @@ categoryParameters:parameter:fieldDefinition:*
 | Large | 509 | 13,476 | 6,365 | 13.3 MB |
 
 - Size drivers in the large file: options 8.1 MB (61%), expressions 1.1 MB, field payload repeated for fields on several forms 7.9 MB (up to 35 forms per field).
-- Possible later reductions (not in the first build):
-  - Fetch options lazily when the user opens a field. Bulk size drops to 5.2 MB. Needs a live session at click time.
+- With lazy options the large instance pull is 5.2 MB instead of 13.3 MB.
+- Possible later reduction (not in the first build):
   - Two passes: forms with field IDs and expressions (2.4 MB), then the distinct fields from `param/search` (1.7 MB without options, 3.8 MB with). Total 4.1 to 6.2 MB. Needs a test that `param/search` returns only fields on forms.
 
 ## 8. Display, merge and selection
@@ -140,7 +143,7 @@ categoryParameters:parameter:fieldDefinition:*
 - The dropdown selects one instance. The Fields tab shows built-in fields plus the custom fields of the selected instance only. A change of instance replaces the custom fields. No data from the previous instance stays in memory.
 - Detail view (click on a row), in this order:
   - Type: friendly name plus data type.
-  - Options: scrolling box with a fixed height (about 8 rows), option count in the heading. Largest seen: 259 options.
+  - Options (loaded on open): scrolling box with a fixed height (about 8 rows), option count in the heading. Largest seen: 259 options.
   - Expression per form: scrolling monospace box. Longest seen: 20,699 characters.
   - Lookup URL and JSON path (external lookups). `referenceField` (native fields).
   - Forms (names, count).
@@ -158,17 +161,17 @@ categoryParameters:parameter:fieldDefinition:*
 ## 9. Storage
 
 - Normalized record per instance, key `instanceFields:{domain}.{env}`:
-  - `fields`: by parameter ID, with label, name, display type, data type, options as `[label, value]` pairs, field definition, last modified, and `forms: [{name, expression}]`.
+  - `fields`: by parameter ID, with label, name, display type, data type, field definition, last modified, and `forms: [{name, expression}]`.
   - `byObject`: object code to list of parameter IDs.
   - `fetchedAt`, `version`.
-- Measured size when normalized: 2.5 MB for the large instance (6,365 fields), well below the raw 13.3 MB.
+- Size when normalized, without options: about 1.5 MB for the large instance (6,365 fields; estimate from 1.7 MB raw). With options it would be 2.5 MB. Raw bulk pull was 13.3 MB.
 - Write only when the content hash changes (same rule as the metadata cache).
 - The selected instance ID is stored once. The Fields tab reads only that instance's record.
 - Quota: `chrome.storage.local` allows about 10 MB (to verify), shared with the v1 cache. v1 cache on disk: about 1.2 MB (store build) and 2.8 MB (dev build with spike data). The on-disk size includes database overhead.
 - One large instance fits. Several large instances do not. Options:
   - A. Keep `chrome.storage.local`, add the `unlimitedStorage` permission.
   - B. Use IndexedDB for instance fields only. The v1 cache stays where it is.
-- Decision on A or B: open.
+- Decision: A, `unlimitedStorage` (2026-12-21). Revisit with IndexedDB if several large instances or tens of MB appear.
 
 ## 10. Decision log (2026-12-21)
 
@@ -180,6 +183,8 @@ categoryParameters:parameter:fieldDefinition:*
 - Version: the extension default. Confirmed.
 - Always page, count first. Confirmed. Page size 50 (proposed, not yet confirmed).
 - Storage: normalized record, write on hash change. Confirmed.
+- Options load lazily per field in the detail view (`param/{ID}`). Decided 2026-12-21.
+- Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
 - Instance list shows `domain.env`. No user label.
 - Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
 - Production login tracking: `tabs.onUpdated` filtered by the login tab id instead of `webNavigation`.
@@ -187,16 +192,14 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 11. Open items
 
-- Options: load lazily in the detail view with `GET {origin}/attask/api/{version}/param/{ID}?fields=parameterOptions:*` (user proposal). Effect: bulk pull drops from 13.3 MB to 5.2 MB on the large instance. Cost: detail view needs a live session and network; options are not cached offline, and options are not searchable. Decide: lazy, or in the bulk pull. A per-field cache of fetched options is possible.
+- Cache of lazily loaded options: keep per field after the first load, or fetch on each open? (Not decided.)
 - Duplicate field payload (7.9 MB on the large instance). Idea (user): first call `category/search` with only the parameter IDs per form, then fetch the distinct fields. Problem: a filter with hundreds of IDs makes a long URL. Options to test:
   - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
   - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
   - Chunks of about 100 IDs per call.
-- Storage: recommendation is `unlimitedStorage` on `chrome.storage.local`. Reasons: one manifest line, the existing cache code and `storage.onChanged` keep working, and the stored size is 2.5 MB for the largest instance seen (less with lazy options). Switch to IndexedDB if several large instances or tens of MB appear. Open until the user confirms.
 - Page size: 50 forms (proposed).
 - Friendly names for the display types marked with a question mark (section 8).
 - Does `category/count` work as expected?
-- Is the `chrome.storage.local` quota 10 MB in the oldest supported Chrome?
 
 ## 12. Release checklist (remove the spike)
 
@@ -207,7 +210,8 @@ categoryParameters:parameter:fieldDefinition:*
 - Do not log response bodies or URL fragments.
 - Validate the sender and the origin regex `^https://[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$` in the worker, not only in the page.
 - Update `docs/privacy.md`: the extension reads the user's Workfront session through the browser and sends no data off device.
-- Update the Chrome Web Store listing for the new permissions.
+- Update the Chrome Web Store listing for the new permissions (`unlimitedStorage`, optional host access).
+- Add `unlimitedStorage` to the manifest permissions and to `test/manifest.test.js`.
 
 ## 13. Spike history
 
