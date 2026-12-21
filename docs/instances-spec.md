@@ -187,12 +187,16 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 11. Open items
 
+- Options: load lazily in the detail view with `GET {origin}/attask/api/{version}/param/{ID}?fields=parameterOptions:*` (user proposal). Effect: bulk pull drops from 13.3 MB to 5.2 MB on the large instance. Cost: detail view needs a live session and network; options are not cached offline, and options are not searchable. Decide: lazy, or in the bulk pull. A per-field cache of fetched options is possible.
+- Duplicate field payload (7.9 MB on the large instance). Idea (user): first call `category/search` with only the parameter IDs per form, then fetch the distinct fields. Problem: a filter with hundreds of IDs makes a long URL. Options to test:
+  - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
+  - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
+  - Chunks of about 100 IDs per call.
+- Storage: recommendation is `unlimitedStorage` on `chrome.storage.local`. Reasons: one manifest line, the existing cache code and `storage.onChanged` keep working, and the stored size is 2.5 MB for the largest instance seen (less with lazy options). Switch to IndexedDB if several large instances or tens of MB appear. Open until the user confirms.
 - Page size: 50 forms (proposed).
-- Storage: `unlimitedStorage` or IndexedDB.
-- Friendly names for the display types marked with a question mark.
+- Friendly names for the display types marked with a question mark (section 8).
 - Does `category/count` work as expected?
-- Does `param/search` return only fields on forms? (Only for the two-pass option.)
-- Is `chrome.storage.local` quota 10 MB in the oldest supported Chrome?
+- Is the `chrome.storage.local` quota 10 MB in the oldest supported Chrome?
 
 ## 12. Release checklist (remove the spike)
 
