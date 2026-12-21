@@ -110,7 +110,7 @@ categoryParameters:parameter:fieldDefinition:*
 
 - Why forms: a field is discoverable only when it is on a form. The API enforces this.
 - Count first: `GET {origin}/attask/api/{version}/category/count`. Use it to drive paging and progress ("page 3 of 11"). Not yet tested.
-- Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 50 forms. Run pages one after the other (existing low-parallelism pace).
+- Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 100 forms (about 1 MB per call without options; the largest instance seen needs 6 calls). Run pages one after the other (existing low-parallelism pace). Stop when a page returns fewer than 100 forms. The count call only drives the progress display. If it fails, paging still works.
 - `configurations` is always empty. Do not request it.
 - The API returns `ID` and `objCode` inside every option even when only `label` and `value` are requested. They cannot be skipped. Drop them when storing.
 - Options load lazily, per field, when the user opens the detail view:
@@ -186,7 +186,7 @@ categoryParameters:parameter:fieldDefinition:*
 - Name clash handling: badge only. Confirmed.
 - Field query: the revised query, `configurations` dropped. Confirmed.
 - Version: the extension default. Confirmed.
-- Always page, count first. Confirmed. Page size 50 (proposed, not yet confirmed).
+- Always page, count first for progress. Page size 100, stop on a short page. Decided 2026-12-21 (user delegated the page size).
 - Storage: normalized record, write on hash change. Confirmed.
 - Options load lazily per field in the detail view (`param/{ID}`), with a spinner while loading. Cached per field after the first load. A refresh of the field list clears the options cache of that instance. Decided 2026-12-21.
 - Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
@@ -201,7 +201,6 @@ categoryParameters:parameter:fieldDefinition:*
   - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
   - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
   - Chunks of about 100 IDs per call.
-- Page size: 50 forms (proposed).
 - Friendly names for the display types marked with a question mark (section 8).
 - Does `category/count` work as expected?
 
