@@ -182,7 +182,9 @@ async function connect(inst, { pull = false, instanceId } = {}) {
   dom.instPull.addEventListener('click', async () => {
     const inst = chosen();
     const version = getVersion();
-    if (!inst || !version) return;
+    if (!inst) return;
+    // Without an API version no request is possible: do not connect, say why.
+    if (!version) { dom.instStatus.textContent = 'No API version is known yet. Open the explorer once with a network connection.'; return; }
     const origin = originOf(inst);
     // Not connected: connect first, the worker pulls when the connect succeeds. The popup closes here.
     if ((await conn.get(inst)) !== 'connected') { await connect(inst, { pull: true, instanceId: inst.id }); return; }
@@ -213,6 +215,7 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     if (status.state === 'done') conn.set(status.instanceId, true);
     if (status.state === 'failed' && status.reason === 'auth') conn.set(status.instanceId, false);
     renderBottom();
+    if (!st.form) renderView();
     await storage.set({ [STATUS_KEY]: { ...status, seen: true } });
     if (status.state === 'done') onChange();
   }

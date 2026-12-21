@@ -112,6 +112,9 @@ export function registerConnect({ api, handlers = {}, pullIntent, startPull }) {
 
   const own = {
     'inst-connect-open': async (m) => {
+      // One connect flow at a time: focus the open window and keep its pull note (a second window would orphan the first).
+      const { [CONNECT_WIN]: open } = await chrome.storage.local.get(CONNECT_WIN);
+      if (open && await chrome.windows.update(open.windowId, { focused: true }).catch(() => null)) return { ok: true, focused: true };
       if (m.pull === true) await pullIntent.set({ instanceId: m.instanceId, origin: m.origin, version: m.version });
       else await pullIntent.clear();
       await openConnect(m);
