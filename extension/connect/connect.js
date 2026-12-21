@@ -38,6 +38,8 @@ async function validate() {
     $('msg').className = none ? 'wait' : 'ok';
     show('close', true);
     show('retry', false);
+    // The worker starts a pending pull when this window closes (spec v2 sec 5).
+    send({ type: 'inst-connected', instanceId: name }).catch(() => {});
   } else {
     step('sVal', 'bad', `Validation failed (HTTP ${r?.status ?? '?'})`);
     fail('Authentication did not give API access.');
