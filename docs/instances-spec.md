@@ -139,7 +139,7 @@ categoryParameters:parameter:fieldDefinition:*
 
 - Row: label on the far left, field name (the "API name") on the far right. No `DE:` prefix. A badge before the label marks a custom field.
 - Null label (descriptive text fields): show the name in the label position.
-- Sort: one list, sorted by name. Custom fields sit among the built-in fields.
+- Sort: one list, always sorted by name (case-insensitive), with or without an instance. Custom fields sit among the built-in fields.
 - Search matches label and name of custom fields as it does for built-in fields.
 - Merge key: `objTypes`. A field shows under every object type of every form it is on. `catObjCode` is not used.
 - The dropdown selects one instance. The Fields tab shows built-in fields plus the custom fields of the selected instance only. A change of instance replaces the custom fields. No data from the previous instance stays in memory.
@@ -169,7 +169,7 @@ categoryParameters:parameter:fieldDefinition:*
   - `fetchedAt`, `version`.
 - Size when normalized, without options: about 1.5 MB for the large instance (6,365 fields; estimate from 1.7 MB raw). With options it would be 2.5 MB. Raw bulk pull was 13.3 MB.
 - Write only when the content hash changes (same rule as the metadata cache).
-- Options cache: per field, in the same instance record or a separate key `instanceOptions:{domain}.{env}`, keyed by parameter ID. Choose at build time.
+- Options cache: one key per field, `instanceOptions:{domain}.{env}:{paramId}` (decided 2026-12-21). Refresh clears by key prefix.
 - The selected instance ID is stored once. The Fields tab reads only that instance's record.
 - Quota: `chrome.storage.local` allows about 10 MB (to verify), shared with the v1 cache. v1 cache on disk: about 1.2 MB (store build) and 2.8 MB (dev build with spike data). The on-disk size includes database overhead.
 - One large instance fits. Several large instances do not. Options:
@@ -193,7 +193,7 @@ categoryParameters:parameter:fieldDefinition:*
 - Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
 - Instance list shows `domain.env`. No user label.
 - Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
-- Production login tracking: `tabs.onUpdated` filtered by the login tab id instead of `webNavigation`.
+- Production login tracking: keep `webNavigation` (decided 2026-12-21; proven by the spike; `tabs` shows the same install warning and would need verification for the `experience.adobe.com` landing).
 - `minimum_chrome_version`: 127.
 
 ## 11. Open items
@@ -204,7 +204,7 @@ categoryParameters:parameter:fieldDefinition:*
 
 - Delete `background/spike.js`, `popup/spike.js`, `popup/spike-init.js`, `spike/`, and the spike panel in `popup.html`.
 - Remove the `sidePanel` permission and `side_panel` key. The side panel is not used.
-- Decide on `webNavigation`. Alternative: `tabs.onUpdated` filtered by the login tab id.
+- Keep `webNavigation` (decided 2026-12-21).
 - Update `test/manifest.test.js:8` (permission list assertion).
 - Do not log response bodies or URL fragments.
 - Validate the sender and the origin regex `^https://[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$` in the worker, not only in the page.
