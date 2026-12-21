@@ -1,0 +1,93 @@
+// SPIKE (branch poll-instances): connect-instance window. Throwaway code.
+const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
+const VER_RE = /^v\d+\.\d+$/;
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const origin = q.get('origin');
+const version = q.get('version');
+
+const ICON = { wait: '…', ok: '✓', bad: '✗', idle: '' };
+function step(id, state, text) {
+  const li = $(id);
+  li.querySelector('.ico').textContent = ICON[state];
+  li.className = state;
+  if (text) li.querySelector('.t').textContent = text;
+}
+const show = (id, on) => { $(id).hidden = !on; };
+const send = (m) => chrome.runtime.sendMessage({ ...m, origin, version });
+
+function fail(text) {
+  $('msg').textContent = text;
+  $('msg').className = 'bad';
+  show('retry', true);
+  show('close', true);
+}
+
+async function validate() {
+  step('sVal', 'wait');
+  const r = await send({ type: 'spike-check' });
+  if (r?.ok) {
+    step('sVal', 'ok', `Validation: project count = ${r.count ?? 'n/a'} (HTTP 200)`);
+    $('msg').textContent = `${new URL(origin).hostname} is authenticated.`;
+    $('msg').className = 'ok';
+    show('close', true);
+    show('retry', false);
+  } else {
+    step('sVal', 'bad', `Validation failed (HTTP ${r?.status ?? '?'})`);
+    fail('Authentication did not give API access.');
+  }
+}
+
+async function startLogin() {
+  step('sAuth', 'wait', 'Authentication: complete the login in the login window');
+  const r = await send({ type: 'spike-login', screenW: screen.availWidth, screenH: screen.availHeight, connect: true });
+  if (!r?.ok) { step('sAuth', 'bad'); fail('Could not open the login window.'); }
+}
+
+async function ensurePermission() {
+  const has = await chrome.permissions.contains({ origins: [`${origin}/*`] });
+  if (has) { step('sPerm', 'ok', 'Access permission: granted'); return true; }
+  step('sPerm', 'wait', 'Access permission: click "Grant access"');
+  show('grant', true);
+  return new Promise((resolve) => {
+    $('grant').onclick = async () => {
+      const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
+      show('grant', false);
+      step('sPerm', granted ? 'ok' : 'bad', `Access permission: ${granted ? 'granted' : 'denied'}`);
+      resolve(granted);
+    };
+  });
+}
+
+async function run() {
+  $('msg').textContent = '';
+  $('msg').className = '';
+  show('retry', false);
+  show('close', false);
+  step('sAuth', 'idle', 'Authentication');
+  step('sVal', 'idle', 'Validation (project count)');
+  if (!(await ensurePermission())) { fail('Access was not granted.'); return; }
+  // Already authenticated? Then no login window is needed.
+  step('sAuth', 'wait', 'Authentication: checking session');
+  const r = await send({ type: 'spike-check' });
+  if (r?.ok) { step('sAuth', 'ok', 'Authentication: session found'); await validate(); return; }
+  await startLogin();
+}
+
+chrome.storage.onChanged.addListener((c) => {
+  const s = c.connectStatus?.newValue;
+  if (!s) return;
+  if (s.state === 'authed') { step('sAuth', 'ok', 'Authentication: login finished'); validate(); }
+  if (s.state === 'failed') { step('sAuth', 'bad', 'Authentication failed'); fail(s.reason || 'Authentication failed.'); }
+});
+
+$('retry').onclick = () => run();
+$('close').onclick = () => window.close();
+
+if (!ORIGIN_RE.test(origin || '') || !VER_RE.test(version || '')) {
+  $('msg').textContent = 'Invalid instance in URL.';
+  $('msg').className = 'bad';
+} else {
+  $('inst').textContent = origin;
+  run();
+}

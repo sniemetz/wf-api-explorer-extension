@@ -20,6 +20,11 @@ export function initSpike() {
   // Cache the window id up front: sidePanel.open must run inside the click gesture.
   let winId;
   chrome.windows.getLastFocused().then((w) => { winId = w.id; });
+  $('spConnect').addEventListener('click', async () => {
+    if (!inputsOk()) return note('INPUT invalid domain/env');
+    await chrome.runtime.sendMessage({ type: 'spike-connect-open', ...base() });
+    window.close();
+  });
   $('spWin').addEventListener('click', async () => {
     await chrome.windows.create({ url: chrome.runtime.getURL('popup/popup.html'), type: 'popup', width: 640, height: 560 });
     window.close(); // closes the toolbar popup; harmless in a window or tab

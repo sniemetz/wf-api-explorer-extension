@@ -22,7 +22,10 @@ const valid = (m) => ORIGIN_RE.test(m?.origin) && VER_RE.test(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
 const MAX_PROBES = 8;
-const BUILD = 7;
+const BUILD = 8;
+const STATUS = 'connectStatus'; // read by spike/connect.js
+const CONNECT_WIN = 'connectWin';
+const setStatus = (state, extra = {}) => chrome.storage.local.set({ [STATUS]: { state, at: Date.now(), ...extra } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function log(msg) {
@@ -32,36 +35,56 @@ async function log(msg) {
   await chrome.storage.local.set({ [LOG]: [...old, line].slice(-80) });
 }
 
-export async function check({ origin, version }) {
+export async function check(m) { return (await checkFull(m)).ok; }
+
+export async function checkFull({ origin, version }) {
   if (!valid({ origin, version })) throw new Error('invalid origin or version');
   const url = `${origin}/attask/api/${version}/proj/count`;
   try {
     const res = await fetch(url, { credentials: 'include', redirect: 'manual' });
     const ct = res.headers.get('content-type') || '';
-    let body = '';
-    try { body = (await res.text()).slice(0, 120).replace(/\s+/g, ' '); } catch { /* opaque */ }
+    let full = '';
+    try { full = await res.text(); } catch { /* opaque */ }
+    const body = full.slice(0, 120).replace(/\s+/g, ' ');
+    let count = null;
+    try { count = JSON.parse(full)?.data?.count ?? null; } catch { /* not JSON */ }
     await log(`CHECK ${redact(url)} -> status=${res.status} type=${res.type} ct=${ct} body="${body}"`);
-    return res.status === 200 && ct.includes('json');
+    return { ok: res.status === 200 && ct.includes('json'), status: res.status, count };
   } catch (e) {
     await log(`CHECK ${redact(url)} -> ERROR ${e.message}`);
-    return false;
+    return { ok: false, status: 0, count: null };
   }
 }
 
-export async function openLogin({ origin, version, screenW, screenH, overlap = 60 }, hostWindowId) {
+async function reopenPopup(windowId) {
+  let lastErr;
+  for (let i = 1; i <= 5; i++) {
+    try {
+      await chrome.windows.update(windowId, { focused: true });
+      await chrome.action.openPopup({ windowId });
+      await log(`OPENPOPUP ok (window ${windowId}, attempt ${i})`);
+      return true;
+    } catch (e) { lastErr = e; await sleep(200); }
+  }
+  await log(`OPENPOPUP failed (window ${windowId}): ${lastErr?.message}`);
+  return false;
+}
+
+export async function openLogin({ origin, version, screenW, screenH, overlap = 60, connect = false }, hostWindowId) {
   if (!valid({ origin, version })) throw new Error('invalid origin or version');
   if (![screenW, screenH, overlap].every(Number.isFinite)) throw new Error('invalid geometry');
   const width = 480;
   const height = Math.round(screenH * 0.9);
   const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
   const host = hostWindowId ? await chrome.windows.get(hostWindowId).catch(() => null) : null;
-  const closeHostAfter = host?.type === 'popup' ? host.id : null;
+  const closeHostAfter = !connect && host?.type === 'popup' ? host.id : null;
   const left = Math.max(0, Math.min((win.left ?? 0) + (win.width ?? screenW) - overlap, screenW - width));
   const top = Math.round(screenH * 0.05);
+  await setStatus('pending');
   const created = await chrome.windows.create({
     url: `${origin}/login`, type: 'popup', width, height, left, top, focused: true,
   });
-  await chrome.storage.local.set({ [KEY]: { parentWindowId: win.id, closeHostAfter, windowId: created.id, tabId: created.tabs[0].id, origin, version } });
+  await chrome.storage.local.set({ [KEY]: { connect, parentWindowId: win.id, closeHostAfter, windowId: created.id, tabId: created.tabs[0].id, origin, version } });
   await log(`LOGIN parent window ${win.id} type=${win.type}; window ${created.id} opened at left=${left} top=${top} ${width}x${height}`);
 }
 
@@ -85,35 +108,23 @@ async function onNav(d) {
     await log('AUTHED: closing login window');
     await chrome.storage.local.remove(KEY);
     await chrome.windows.remove(st.windowId).catch(() => {});
-    let lastErr;
-    let opened = false;
-    for (let i = 1; i <= 5 && !opened; i++) {
-      try {
-        await chrome.windows.update(st.parentWindowId, { focused: true });
-        await chrome.action.openPopup({ windowId: st.parentWindowId });
-        opened = true;
-        await log(`OPENPOPUP ok (window ${st.parentWindowId}, attempt ${i})`);
-      } catch (e) {
-        lastErr = e;
-        await sleep(200);
-      }
-    }
-    try {
-      if (!opened) throw lastErr;
-      if (st.closeHostAfter) {
-        await chrome.windows.remove(st.closeHostAfter).catch(() => {});
-        await log(`closed host window ${st.closeHostAfter}`);
-      }
-    } catch (e) {
-      await log(`OPENPOPUP failed (window ${st.parentWindowId}): ${e.message}`);
+    if (st.connect) { await setStatus('authed'); return; } // connect page shows the result
+    if (await reopenPopup(st.parentWindowId) && st.closeHostAfter) {
+      await chrome.windows.remove(st.closeHostAfter).catch(() => {});
+      await log(`closed host window ${st.closeHostAfter}`);
     }
   } else if (onAdobe && !st.retried) {
     const { [KEY]: cur } = await chrome.storage.local.get(KEY);
     const tab = await chrome.tabs.get(st.tabId).catch(() => null);
     if (!cur || cur.tabId !== st.tabId || cur.windowId !== st.windowId || !tab || tab.windowId !== st.windowId) return;
-    await chrome.storage.local.set({ [KEY]: { ...cur, retried: true } });
+    await chrome.storage.local.set({ [KEY]: { ...cur, retried: true, lastProbeUrl: null } });
     await log(`RETRY: landed on Adobe, still 401; navigating to ${st.origin}/login`);
     await chrome.tabs.update(st.tabId, { url: `${st.origin}/login` });
+  } else if (onAdobe && st.retried && st.connect) {
+    await log('FAILED: still 401 after retry');
+    await chrome.storage.local.remove(KEY);
+    await chrome.windows.remove(st.windowId).catch(() => {});
+    await setStatus('failed', { reason: 'Still not authenticated after login' });
   }
 }
 
@@ -134,8 +145,24 @@ chrome.windows.onRemoved.addListener(async (id) => {
   if (st && st.windowId === id) {
     await chrome.storage.local.remove(KEY);
     await log('LOGIN window closed by user (cancelled)');
+    if (st.connect) await setStatus('failed', { reason: 'Login window closed before login finished' });
+  }
+  const { [CONNECT_WIN]: cw } = await chrome.storage.local.get(CONNECT_WIN);
+  if (cw && cw.windowId === id) {
+    await chrome.storage.local.remove([CONNECT_WIN, STATUS]);
+    await log(`connect window ${id} closed; reopening toolbar popup`);
+    await reopenPopup(cw.parentWindowId);
   }
 });
+
+async function openConnect({ origin, version }) {
+  const parent = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
+  const url = chrome.runtime.getURL(`spike/connect.html?origin=${encodeURIComponent(origin)}&version=${encodeURIComponent(version)}`);
+  await chrome.storage.local.remove(STATUS);
+  const w = await chrome.windows.create({ url, type: 'popup', width: 520, height: 420, focused: true });
+  await chrome.storage.local.set({ [CONNECT_WIN]: { windowId: w.id, parentWindowId: parent.id } });
+  await log(`CONNECT window ${w.id} opened; parent ${parent.id}`);
+}
 
 export function handleSpikeMessage(msg, sender, sendResponse) {
   if (!String(msg?.type).startsWith('spike-')) return false;
@@ -147,7 +174,11 @@ export function handleSpikeMessage(msg, sender, sendResponse) {
   }
   log(`MSG ${msg.type} build=${BUILD}`);
   if (msg?.type === 'spike-check') {
-    check(msg).then((ok) => sendResponse({ ok })).catch((e) => { log(`CHECK ERROR ${e.message}`); sendResponse({ ok: false }); });
+    checkFull(msg).then((r) => sendResponse(r)).catch((e) => { log(`CHECK ERROR ${e.message}`); sendResponse({ ok: false }); });
+    return true;
+  }
+  if (msg?.type === 'spike-connect-open') {
+    openConnect(msg).then(() => sendResponse({ ok: true })).catch((e) => { log(`CONNECT ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
   }
   if (msg?.type === 'spike-login') {
