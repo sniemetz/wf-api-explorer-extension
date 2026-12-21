@@ -21,6 +21,7 @@ const VER_RE = /^v\d+\.\d+$/; // spike form 'v23.0' (no leading slash)
 const valid = (m) => ORIGIN_RE.test(m?.origin) && VER_RE.test(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
+const MAX_PROBES = 8;
 
 async function log(msg) {
   const { [LOG]: old = [] } = await chrome.storage.local.get(LOG);
@@ -70,6 +71,11 @@ async function onNav(d) {
   const onInstance = u.origin === st.origin && !u.pathname.startsWith('/login');
   const onAdobe = u.origin === ADOBE;
   if (!onInstance && !onAdobe) return;
+  // Page-driven history events must not drive unlimited probes: dedupe by URL, cap per attempt.
+  if (st.lastProbeUrl === d.url || (st.probes ?? 0) >= MAX_PROBES) return;
+  st.lastProbeUrl = d.url;
+  st.probes = (st.probes ?? 0) + 1;
+  await chrome.storage.local.set({ [KEY]: st });
   if (await check(st)) {
     await log('AUTHED: closing login window');
     await chrome.storage.local.remove(KEY);
