@@ -6,7 +6,7 @@ const LOGIN = 'loginState';
 const STATUS = 'connectStatus'; // read by connect/connect.js
 const CONNECT_WIN = 'connectWin';
 const INST_ID_RE = /^[a-z0-9-]+\.[a-z0-9-]+$/;
-const TYPES = ['inst-connect-open', 'inst-probe', 'inst-login', 'inst-pull', 'inst-options'];
+const TYPES = ['inst-connect-open', 'inst-probe', 'inst-login', 'inst-pull', 'inst-options', 'inst-connected'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Pure: true only for a well-formed message from one of our own extension pages.
@@ -16,7 +16,9 @@ export function validateConnectMessage(msg, sender, runtimeId) {
   if (!ORIGIN_RE.test(msg.origin) || !VERSION_RE.test(msg.version)) return false;
   const host = msg.origin.slice('https://'.length, -'.workfront.com'.length);
   if (msg.type === 'inst-login' && !(Number.isFinite(msg.screenW) && Number.isFinite(msg.screenH))) return false;
-  if (msg.type === 'inst-pull' || msg.type === 'inst-options') {
+  const needsId = msg.type === 'inst-pull' || msg.type === 'inst-options' || msg.type === 'inst-connected'
+    || (msg.type === 'inst-connect-open' && msg.pull === true);
+  if (needsId) {
     if (!INST_ID_RE.test(msg.instanceId ?? '') || msg.instanceId !== host) return false;
   }
   if (msg.type === 'inst-options' && !PARAM_ID_RE.test(msg.paramId ?? '')) return false;
@@ -24,7 +26,8 @@ export function validateConnectMessage(msg, sender, runtimeId) {
 }
 
 // handlers: extra message handlers by type (inst-pull, inst-options), each (msg) => Promise<response>.
-export function registerConnect({ api, handlers = {} }) {
+// pullIntent: lib/pullIntent.js. startPull({ instanceId, origin, version }) runs after a successful connect closes (spec v2 sec 5).
+export function registerConnect({ api, handlers = {}, pullIntent, startPull }) {
   const setStatus = (state, extra = {}) => chrome.storage.local.set({ [STATUS]: { state, at: Date.now(), ...extra } });
   const readLogin = async () => (await chrome.storage.local.get(LOGIN))[LOGIN];
 
@@ -101,12 +104,20 @@ export function registerConnect({ api, handlers = {} }) {
     const { [CONNECT_WIN]: cw } = await chrome.storage.local.get(CONNECT_WIN);
     if (cw?.windowId === id) {
       await chrome.storage.local.remove([CONNECT_WIN, STATUS]);
+      const intent = await pullIntent.take();
+      if (intent) await startPull(intent).catch(() => {});
       await reopenPopup(cw.parentWindowId);
     }
   });
 
   const own = {
-    'inst-connect-open': async (m) => { await openConnect(m); return { ok: true }; },
+    'inst-connect-open': async (m) => {
+      if (m.pull === true) await pullIntent.set({ instanceId: m.instanceId, origin: m.origin, version: m.version });
+      else await pullIntent.clear();
+      await openConnect(m);
+      return { ok: true };
+    },
+    'inst-connected': async (m) => ({ ok: await pullIntent.markConnected(m.instanceId) }),
     'inst-probe': async (m) => api.probe(m.origin, m.version),
     'inst-login': async (m) => { await openLogin(m); return { ok: true }; },
   };

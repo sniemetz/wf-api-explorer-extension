@@ -11,6 +11,7 @@ import { registerConnect } from './connect.js';
 import { createFieldStore } from '../lib/fieldStore.js';
 import { createInstanceStore } from '../lib/instanceStore.js';
 import { createFieldsJob } from '../lib/fieldsJob.js';
+import { createPullIntent } from '../lib/pullIntent.js';
 import { loadOptions } from '../lib/optionsLoader.js';
 import { createRefreshJob } from '../lib/refreshJob.js';
 
@@ -69,8 +70,16 @@ const instanceApi = createInstanceApi(fetchSession());
 const fieldStore = createFieldStore(chrome.storage.local);
 const instanceStore = createInstanceStore(chrome.storage.local);
 const fieldsJob = createFieldsJob({ api: instanceApi, fieldStore, instanceStore, storage: chrome.storage.local });
+// Pull after a successful connect (Get custom fields on a disconnected instance). Skipped when the instance was deleted meanwhile.
+const pullIntent = createPullIntent(chrome.storage.session);
+const startPull = async ({ instanceId, origin, version }) => {
+  if (!(await instanceStore.list()).some((i) => i.id === instanceId)) return;
+  fieldsJob.start(instanceId, origin, version).catch(log('fields pull'));
+};
 registerConnect({
   api: instanceApi,
+  pullIntent,
+  startPull,
   handlers: {
     'inst-pull': async (m) => {
       fieldsJob.start(m.instanceId, m.origin, m.version).catch(log('fields pull'));

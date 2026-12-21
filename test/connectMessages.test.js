@@ -59,3 +59,18 @@ test('inst-options needs a safe param id', () => {
   assert.equal(validateConnectMessage({ ...m, paramId: '../x' }, own, ID), false);
   assert.equal(validateConnectMessage({ ...m, paramId: '' }, own, ID), false);
 });
+
+test('inst-connect-open with pull needs an instanceId equal to the origin host', () => {
+  const open = { ...good, type: 'inst-connect-open' };
+  assert.equal(validateConnectMessage({ ...open, pull: true, instanceId: 'a.b' }, own, ID), true);
+  assert.equal(validateConnectMessage({ ...open, pull: true, instanceId: 'x.y' }, own, ID), false);
+  assert.equal(validateConnectMessage({ ...open, pull: true }, own, ID), false);
+  assert.equal(validateConnectMessage(open, own, ID), true);
+});
+
+test('inst-connected needs an instanceId equal to the origin host', () => {
+  const done = { ...good, type: 'inst-connected' };
+  assert.equal(validateConnectMessage({ ...done, instanceId: 'a.b' }, own, ID), true);
+  assert.equal(validateConnectMessage({ ...done, instanceId: 'x.y' }, own, ID), false);
+  assert.equal(validateConnectMessage(done, own, ID), false);
+});
