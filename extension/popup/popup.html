@@ -9,12 +9,13 @@
 <header>
   <h1><img src="../icons/icon32.png" alt="" width="20" height="20">Workfront API explorer</h1>
   <div class="header-actions">
+    <button id="instancesBtn" type="button">Instances</button>
     <button id="refresh" type="button" title="Refresh all cached data">Refresh</button>
     <select id="version" aria-label="API version" disabled></select>
   </div>
 </header>
 <div id="note" hidden></div>
-<main>
+<main id="mainView">
   <section id="left" aria-label="Objects">
     <input id="objSearch" type="search" placeholder="Search objects" aria-label="Search objects" autocomplete="off">
     <div id="objList" role="listbox" aria-label="Objects"></div>
@@ -29,6 +30,23 @@
     </div>
   </section>
 </main>
+<main id="instancesView" hidden>
+  <section id="instLeft" aria-label="Instances">
+    <div id="instList" role="listbox" aria-label="Instances"></div>
+    <div class="instButtons">
+      <button id="instNew" type="button">NEW</button>
+      <button id="instDelete" type="button">DELETE</button>
+      <button id="instBack" type="button">Back</button>
+    </div>
+  </section>
+  <section id="instRight" aria-label="Instance data"></section>
+</main>
+<div id="bottomRow" hidden>
+  <label>Instance <select id="instSelect" aria-label="Instance"></select></label>
+  <span id="instFetched"></span>
+  <button id="instPull" type="button">Get custom fields</button>
+  <span id="instStatus" role="status"></span>
+</div>
 <script type="module" src="popup.js"></script>
 </body>
 </html>

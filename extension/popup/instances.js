@@ -1,0 +1,193 @@
+// Instances view (list, NEW, DELETE, data) and the bottom row (instance dropdown, last pull, Get custom fields).
+import { el } from './render.js';
+import { createArmed } from './armed.js';
+import { makeInstance } from '../lib/instance.js';
+import { describeFieldsStatus, STATUS_KEY } from '../lib/fieldsJob.js';
+
+const when = (ts) => (ts ? new Date(ts).toLocaleString() : 'no data');
+const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
+
+// deps: dom refs, instanceStore, fieldStore, getVersion() -> 'v23.0' | null, onChange() after the selection or the stored fields change.
+export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local }) {
+  const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false };
+
+  const disarmed = () => renderView();
+  const armed = createArmed(3000, setTimeout, clearTimeout, disarmed);
+
+  async function load() {
+    st.list = await instanceStore.list();
+    st.selected = await instanceStore.getSelected();
+    if (!st.selected && st.list.length) {
+      st.selected = st.list[0].id;
+      await instanceStore.setSelected(st.selected);
+    }
+    if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected;
+    render();
+  }
+
+  const viewed = () => st.list.find((i) => i.id === st.viewId);
+  const chosen = () => st.list.find((i) => i.id === st.selected);
+
+  function render() {
+    dom.instancesBtn.textContent = st.list.length ? `Instances (${st.list.length})` : 'Instances';
+    renderBottom();
+    renderView();
+  }
+
+  function renderBottom() {
+    const inView = !dom.instancesView.hidden;
+    dom.bottomRow.hidden = inView || !st.list.length;
+    dom.instSelect.replaceChildren(...st.list.map((i) => el('option', { value: i.id, text: i.id })));
+    if (st.selected) dom.instSelect.value = st.selected;
+    const c = chosen();
+    dom.instFetched.textContent = c ? `Last pull: ${when(c.fieldsFetchedAt)}` : '';
+    dom.instPull.disabled = st.running || !c;
+  }
+
+  function renderView() {
+    dom.instList.replaceChildren(...st.list.map((i) => el('div', {
+      class: 'row', role: 'option', 'aria-selected': String(i.id === st.viewId),
+    }, el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); } }))));
+    if (!st.list.length) dom.instList.append(el('div', { class: 'msg', text: 'No instances yet' }));
+    dom.instDelete.disabled = !viewed();
+    dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'DELETE';
+    renderRight();
+  }
+
+  async function renderRight() {
+    if (st.form) return renderForm();
+    const inst = viewed();
+    if (!inst) {
+      dom.instRight.replaceChildren(el('div', { class: 'hint', text: 'Select an instance, or click NEW.' }));
+      return;
+    }
+    const record = await fieldStore.get(inst.id);
+    if (viewed()?.id !== inst.id || st.form) return;
+    dom.instRight.replaceChildren(
+      el('dl', {},
+        el('dt', { text: 'Domain' }), el('dd', { text: inst.domain }),
+        el('dt', { text: 'Environment' }), el('dd', { text: inst.env }),
+        el('dt', { text: 'Last pull' }), el('dd', { text: when(inst.fieldsFetchedAt) }),
+        el('dt', { text: 'Custom fields' }), el('dd', { text: record ? String(Object.keys(record.fields).length) : '-' }),
+        el('dt', { text: 'API version' }), el('dd', { text: inst.fieldsVersion ?? '-' })),
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', text: 'Reconnect', onClick: () => connect(inst) })),
+      el('div', { class: 'hint', text: 'Reconnect opens the login window again.' }),
+    );
+  }
+
+  function renderForm() {
+    const domain = el('input', { id: 'newDomain', value: st.form.domain, autocomplete: 'off', 'aria-label': 'Domain' });
+    const env = el('input', { id: 'newEnv', value: st.form.env, autocomplete: 'off', 'aria-label': 'Environment' });
+    const go = () => {
+      st.form = { domain: domain.value, env: env.value };
+      const inst = makeInstance(domain.value, env.value);
+      if (!inst) { st.formError = 'Enter a domain and an environment, for example acme and sb02.'; renderForm(); return; }
+      connect(inst, true);
+    };
+    dom.instRight.replaceChildren(
+      el('div', { class: 'form' },
+        el('label', { for: 'newDomain', text: 'Domain' }), domain,
+        el('label', { for: 'newEnv', text: 'Environment' }), env),
+      el('div', { class: 'hint', text: 'The instance is https://{domain}.{env}.workfront.com' }),
+      ...(st.formError ? [el('div', { class: 'err', role: 'alert', text: st.formError })] : []),
+      el('div', { class: 'form-actions' },
+        el('button', { type: 'button', text: 'Connect', onClick: go }),
+        el('button', { type: 'button', text: 'Cancel', onClick: () => { st.form = null; st.formError = ''; renderView(); } })),
+    );
+    domain.focus();
+  }
+
+  // The permission prompt and the login close the toolbar popup, so the work runs in a window the worker opens.
+  async function connect(inst, isNew = false) {
+    const version = getVersion();
+    if (!version) {
+      st.formError = 'No API version is known yet. Open the explorer once with a network connection.';
+      if (st.form) renderForm(); else dom.instRight.append(el('div', { class: 'err', role: 'alert', text: st.formError }));
+      return;
+    }
+    if (isNew) {
+      await instanceStore.add(inst);
+      if (!(await instanceStore.getSelected())) await instanceStore.setSelected(inst.id);
+    }
+    const origin = inst.origin ?? originOf(inst);
+    await chrome.runtime.sendMessage({ type: 'inst-connect-open', origin, version }).catch(() => {});
+    window.close();
+  }
+
+  async function deleteViewed() {
+    const inst = viewed();
+    if (!inst) return;
+    await chrome.permissions.remove({ origins: [`${originOf(inst)}/*`] }).catch(() => {});
+    await instanceStore.remove(inst.id);
+    st.form = null;
+    await load();
+    onChange();
+  }
+
+  dom.instancesBtn.addEventListener('click', () => {
+    dom.mainView.hidden = true;
+    dom.instancesView.hidden = false;
+    st.form = null;
+    render();
+  });
+  dom.instBack.addEventListener('click', () => {
+    armed.disarm();
+    dom.instancesView.hidden = true;
+    dom.mainView.hidden = false;
+    render();
+  });
+  dom.instNew.addEventListener('click', () => { armed.disarm(); st.form = { domain: '', env: '' }; st.formError = ''; renderView(); });
+  dom.instDelete.addEventListener('click', () => { if (armed.press() === 'confirmed') deleteViewed(); else renderView(); });
+  dom.instSelect.addEventListener('change', async () => {
+    st.selected = dom.instSelect.value;
+    await instanceStore.setSelected(st.selected);
+    renderBottom();
+    onChange();
+  });
+
+  dom.instPull.addEventListener('click', async () => {
+    const inst = chosen();
+    const version = getVersion();
+    if (!inst || !version) return;
+    const origin = originOf(inst);
+    if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) {
+      dom.instStatus.textContent = 'No access to this instance. Use Reconnect in the Instances view.';
+      return;
+    }
+    dom.instStatus.textContent = '';
+    st.running = true;
+    renderBottom();
+    try {
+      const resp = await chrome.runtime.sendMessage({ type: 'inst-pull', instanceId: inst.id, origin, version });
+      if (!resp?.started) throw new Error('not started');
+    } catch {
+      st.running = false;
+      renderBottom();
+      dom.instStatus.textContent = 'Pull did not start. Reload the extension on chrome://extensions and try again.';
+    }
+  });
+
+  // Pull status lives in storage (see lib/fieldsJob.js); an unseen result is shown once.
+  async function renderStatus(status) {
+    const { busy, text } = describeFieldsStatus(status);
+    st.running = busy;
+    renderBottom();
+    if (busy) {
+      dom.instStatus.replaceChildren(el('span', { class: 'spinner' }), text);
+      return;
+    }
+    if (!status || status.seen) return;
+    dom.instStatus.textContent = text;
+    await storage.set({ [STATUS_KEY]: { ...status, seen: true } });
+    if (status.state === 'done') onChange();
+  }
+
+  storage.get(STATUS_KEY).then((r) => renderStatus(r[STATUS_KEY]));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes[STATUS_KEY]) renderStatus(changes[STATUS_KEY].newValue);
+    if (changes.instances || changes.selectedInstance) load();
+  });
+
+  return { load };
+}

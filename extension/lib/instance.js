@@ -16,3 +16,8 @@ export function probeUrl(origin, version) {
   if (!VERSION_RE.test(version)) throw new Error('invalid version');
   return `${origin}/attask/api/${version}/param/count?isActive=true`;
 }
+
+// The extension keeps API versions as '/v23.0'; instance requests use 'v23.0'. Anything else (for example '-unsupported') gives null.
+export function toApiVersion(value) {
+  return typeof value === 'string' && value.startsWith('/') && VERSION_RE.test(value.slice(1)) ? value.slice(1) : null;
+}

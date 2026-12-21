@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeInstance, probeUrl, ORIGIN_RE, VERSION_RE } from '../extension/lib/instance.js';
+import { makeInstance, probeUrl, toApiVersion, ORIGIN_RE, VERSION_RE } from '../extension/lib/instance.js';
 
 test('makeInstance trims and lowercases', () => {
   assert.deepEqual(makeInstance(' Acme ', 'SB02'), {
@@ -44,4 +44,11 @@ test('regexes match the spec', () => {
   assert.ok(ORIGIN_RE.test('https://a-1.sb02.workfront.com'));
   assert.ok(!ORIGIN_RE.test('http://a.b.workfront.com'));
   assert.ok(VERSION_RE.test('v22.0'));
+});
+
+test('toApiVersion drops the leading slash of the extension version value', () => {
+  assert.equal(toApiVersion('/v23.0'), 'v23.0');
+  assert.equal(toApiVersion('-unsupported'), null);
+  assert.equal(toApiVersion('v23.0'), null);
+  assert.equal(toApiVersion(undefined), null);
 });

@@ -8,21 +8,31 @@ import { defaultVersion } from '../lib/versions.js';
 import { filterObjects, filterItems } from '../lib/filter.js';
 import { TABS, tabEntries, visibleAttrs, searchPlaceholder } from '../lib/detail.js';
 import { STATUS_KEY, describeStatus } from '../lib/refreshJob.js';
+import { createFieldStore } from '../lib/fieldStore.js';
+import { createInstanceStore } from '../lib/instanceStore.js';
+import { toApiVersion } from '../lib/instance.js';
+import { initInstances } from './instances.js';
 import { renderObjectList, showMessage, debounce, renderDetailHead, renderTabs, renderItems } from './render.js';
 
 const fetchFn = fetchWithTimeout();
 const cache = createCache(chrome.storage.local);
 const sync = createSync({ api: createApi(fetchFn), cache });
 
+const fieldStore = createFieldStore(chrome.storage.local);
+const instanceStore = createInstanceStore(chrome.storage.local, { onRemove: (id) => fieldStore.remove(id) });
+
 const $ = (id) => document.getElementById(id);
 const dom = {
   version: $('version'), note: $('note'), objSearch: $('objSearch'), objList: $('objList'),
   hint: $('hint'), detail: $('detail'), refresh: $('refresh'),
   detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), items: $('items'),
+  instancesBtn: $('instancesBtn'), mainView: $('mainView'), instancesView: $('instancesView'), bottomRow: $('bottomRow'),
+  instSelect: $('instSelect'), instFetched: $('instFetched'), instPull: $('instPull'), instStatus: $('instStatus'),
+  instList: $('instList'), instNew: $('instNew'), instDelete: $('instDelete'), instBack: $('instBack'), instRight: $('instRight'),
 };
 
 const state = {
-  ver: null, objects: [], selected: null, listToken: 0,
+  ver: null, apiVer: null, objects: [], selected: null, listToken: 0,
   detailToken: 0, detail: null, tab: 'fields', expanded: new Set(),
 };
 
@@ -203,6 +213,12 @@ function fillVersions(options, selected) {
   dom.version.disabled = false;
 }
 
+// Instance requests use the extension default version in the form 'v23.0' (null when unknown).
+const setApiVersion = (options) => { state.apiVer = toApiVersion(defaultVersion(options)?.value); };
+// The selected instance or its stored fields changed. The Fields tab picks this up in a later task.
+const onInstanceChange = () => {};
+const instances = initInstances({ dom, instanceStore, fieldStore, getVersion: () => state.apiVer, onChange: onInstanceChange });
+
 let typedEarly = false; // user typed before the saved view was restored
 dom.objSearch.addEventListener('input', () => { typedEarly = true; });
 
@@ -216,6 +232,8 @@ async function init() {
   const { selectedVersion } = await chrome.storage.local.get('selectedVersion');
   state.ver = options.some((o) => o.value === selectedVersion) ? selectedVersion : defaultVersion(options).value;
   fillVersions(options, state.ver);
+  setApiVersion(options);
+  instances.load().catch(() => {});
   const { view } = await chrome.storage.local.get('view');
   const sameVersion = view?.ver === state.ver;
   if (sameVersion && !typedEarly) {
@@ -277,6 +295,7 @@ async function syncVersionList() {
   if (!options?.length) return;
   const keep = options.some((o) => o.value === state.ver);
   fillVersions(options, keep ? state.ver : defaultVersion(options).value);
+  setApiVersion(options);
   if (keep) return;
   state.ver = dom.version.value;
   await chrome.storage.local.set({ selectedVersion: state.ver });
