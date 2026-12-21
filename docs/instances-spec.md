@@ -2,6 +2,8 @@
 
 Status: draft. Branch `poll-instances`. Auth flow verified by spike on 2026-12-21. Field retrieval and display specified 2026-12-21.
 
+Sections 4 and 6 are changed by `docs/instances-v2-spec.md` (labels, Save, connection dots, None).
+
 ## 1. Goal
 
 - Let the user add a Workfront instance (`{domain}.{env}.workfront.com`).

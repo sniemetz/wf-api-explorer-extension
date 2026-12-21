@@ -347,7 +347,7 @@ Notes:
 
 ## 9. Backlog
 
-- Instances (custom fields from a Workfront instance): see `docs/instances-spec.md`. Draft, branch `poll-instances`.
+- Instances (custom fields from a Workfront instance): see `docs/instances-spec.md`. Draft, branch `poll-instances`. v2 changes (Save, dots, None): `docs/instances-v2-spec.md`.
 
 ### 9.1 v2: context menu on selected text
 

@@ -14,6 +14,7 @@ Everything below stays in your browser (`chrome.storage.local`) and is never sen
 - The state of the popup so it reopens where you left off: selected object, tab, search text, expanded items and scroll position.
 - The status of the last manual refresh.
 - If you add a Workfront instance: the instance name (`domain.env`) and the custom fields you pull from it (names, labels, types, expressions and dropdown options). This data comes from your own Workfront instance. It is stored apart from the API metadata and is deleted when you delete the instance.
+- While you connect an instance to pull its fields: a short note of which instance to pull from (instance name and API version). It lives in session storage, expires after 10 minutes, and is deleted when the connect finishes or the browser closes.
 
 Removing the extension deletes all of this.
 

@@ -27,3 +27,7 @@ test('the side panel is gone', () => {
 test('minimum Chrome version is 127', () => {
   assert.equal(m.minimum_chrome_version, '127');
 });
+
+test('version is 2.0.0', () => {
+  assert.equal(m.version, '2.0.0');
+});
