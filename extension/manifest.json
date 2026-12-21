@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Workfront API Explorer",
   "version": "2.0.0",
-  "description": "Browse Workfront API object metadata (fields, references, collections, search, actions).",
+  "description": "Browse Workfront API object metadata (fields, references, collections, search, actions). Define WF instances and pull custom fields.",
   "permissions": ["storage", "unlimitedStorage", "alarms", "webNavigation"],
   "minimum_chrome_version": "127",
   "optional_host_permissions": ["https://*.workfront.com/*"],
