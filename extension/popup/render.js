@@ -57,8 +57,8 @@ const list = (v) => (Array.isArray(v) ? v.join(', ') : v == null ? '-' : String(
 export const SAFE_NAME = /^[A-Za-z0-9_:.\-]{1,128}$/;
 
 // Custom field names are free text set by instance admins. Allowlist: letters (any script), digits, space and _ : . -
-// No shell metacharacters, quotes or control characters, and no leading dash. A name outside this set is not copied.
-export const SAFE_CUSTOM_NAME = /^(?!-)[\p{L}\p{N} _:.\-]{1,200}$/u;
+// No shell metacharacters, quotes or control characters, no leading dash, no leading or trailing space. A name outside this set is not copied.
+export const SAFE_CUSTOM_NAME = /^(?![\s-])(?!.*\s$)[\p{L}\p{N} _:.\-]{1,200}$/u;
 
 // A muted button that shows `label` and copies `value` (when it passes `safe`), saying "Copied" for a second.
 export function copyButton(label, value, { safe = SAFE_NAME, title = 'Click to copy' } = {}) {

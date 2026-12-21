@@ -7,7 +7,7 @@ test('SAFE_CUSTOM_NAME accepts letters, digits, spaces and _ : . -', () => {
 });
 
 test('SAFE_CUSTOM_NAME refuses shell metacharacters, quotes, control characters and a leading dash', () => {
-  for (const n of ['a;b', 'a|b', 'a&b', '$x', '`x`', 'a(b)', 'a<b', 'a>b', '"x"', "a'b", 'a\\b', 'a\nb', 'a\tb', '-rf', '', 'x'.repeat(201)]) {
+  for (const n of ['a;b', 'a|b', 'a&b', '$x', '`x`', 'a(b)', 'a<b', 'a>b', '"x"', "a'b", 'a\\b', 'a\nb', 'a\tb', '-rf', ' -rf', ' x', 'x ', '', 'x'.repeat(201)]) {
     assert.equal(SAFE_CUSTOM_NAME.test(n), false, JSON.stringify(n));
   }
 });
