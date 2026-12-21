@@ -117,7 +117,9 @@ categoryParameters:parameter:fieldDefinition:*
   `GET {origin}/attask/api/{version}/param/{ID}?fields=parameterOptions:label,parameterOptions:value`
   (the user's form was `?fields=parameterOptions:*`; use the narrower list if the API accepts it).
   - Option `value` equals `label` in 90% of rows. Keep `value`; it differs in 10%.
-  - Show a loading state in the options box. Show an error with a retry link on 401 or network failure.
+  - Show a spinner in the options box while the options download. Show an error with a retry link on 401 or network failure.
+  - Cache the options per field after the first load. Later opens read the cache, with no request.
+  - The bottom row shows when the field list was last pulled. The user can refresh when it is too old. There is no refetch on every open.
   - Options are not searchable.
 - `lastUpdateDate` format: `2026-10-05T14:18:20:908+0200` (colon before the milliseconds). Parse with a custom function.
 - Results by instance size (measured):
@@ -155,6 +157,7 @@ categoryParameters:parameter:fieldDefinition:*
   - `INTRNL` and `MULTINTRNL`: internal lookup, single and multiple? (seen in the large instance)
   - `WFNATIVE` Workfront native field, `WFPLANNING`, `IMAGE`, `UIEXTNSION` (UI extension).
 - Data types seen: `TEXT`, `NMBR`, `DATE`, `DTTM`, `CURC`, `RICH`, `HTML`, `JSON`, `WIDGET`.
+- Show a spinner during any download: the field pull (with page progress) and the options load.
 - Show an unknown display type as its code.
 - Name clash with a built-in field: badge only. Field names are unique per ID inside one instance (checked on all three data sets).
 
@@ -166,6 +169,7 @@ categoryParameters:parameter:fieldDefinition:*
   - `fetchedAt`, `version`.
 - Size when normalized, without options: about 1.5 MB for the large instance (6,365 fields; estimate from 1.7 MB raw). With options it would be 2.5 MB. Raw bulk pull was 13.3 MB.
 - Write only when the content hash changes (same rule as the metadata cache).
+- Options cache: per field, in the same instance record or a separate key `instanceOptions:{domain}.{env}`, keyed by parameter ID. Choose at build time.
 - The selected instance ID is stored once. The Fields tab reads only that instance's record.
 - Quota: `chrome.storage.local` allows about 10 MB (to verify), shared with the v1 cache. v1 cache on disk: about 1.2 MB (store build) and 2.8 MB (dev build with spike data). The on-disk size includes database overhead.
 - One large instance fits. Several large instances do not. Options:
@@ -183,7 +187,7 @@ categoryParameters:parameter:fieldDefinition:*
 - Version: the extension default. Confirmed.
 - Always page, count first. Confirmed. Page size 50 (proposed, not yet confirmed).
 - Storage: normalized record, write on hash change. Confirmed.
-- Options load lazily per field in the detail view (`param/{ID}`). Decided 2026-12-21.
+- Options load lazily per field in the detail view (`param/{ID}`), with a spinner while loading. Cached per field after the first load. Decided 2026-12-21.
 - Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
 - Instance list shows `domain.env`. No user label.
 - Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
@@ -192,7 +196,7 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 11. Open items
 
-- Cache of lazily loaded options: keep per field after the first load, or fetch on each open? (Not decided.)
+- Does a refresh of the field list clear the cached options? (Proposed: yes, so one refresh makes everything current. Not confirmed.)
 - Duplicate field payload (7.9 MB on the large instance). Idea (user): first call `category/search` with only the parameter IDs per form, then fetch the distinct fields. Problem: a filter with hundreds of IDs makes a long URL. Options to test:
   - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
   - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
