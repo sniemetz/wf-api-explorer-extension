@@ -78,6 +78,9 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   function renderForm() {
     const domain = el('input', { id: 'newDomain', value: st.form.domain, autocomplete: 'off', 'aria-label': 'Domain' });
     const env = el('input', { id: 'newEnv', value: st.form.env, autocomplete: 'off', 'aria-label': 'Environment' });
+    // Keep what the user typed when a storage change redraws the pane.
+    domain.addEventListener('input', () => { st.form.domain = domain.value; });
+    env.addEventListener('input', () => { st.form.env = env.value; });
     const go = () => {
       st.form = { domain: domain.value, env: env.value };
       const inst = makeInstance(domain.value, env.value);
