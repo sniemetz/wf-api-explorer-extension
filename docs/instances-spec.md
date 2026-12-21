@@ -109,8 +109,7 @@ categoryParameters:parameter:fieldDefinition:*
 (One line in the real request, comma separated, no spaces. Options are not requested here: they load lazily, see below.)
 
 - Why forms: a field is discoverable only when it is on a form. The API enforces this.
-- Count first: `GET {origin}/attask/api/{version}/category/count`. Use it to drive paging and progress ("page 3 of 11"). Not yet tested.
-- Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 100 forms (about 1 MB per call without options; the largest instance seen needs 6 calls). Run pages one after the other (existing low-parallelism pace). Stop when a page returns fewer than 100 forms. The count call only drives the progress display. If it fails, paging still works.
+- Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 100 forms (about 1 MB per call without options; the largest instance seen needs 6 calls). Run pages one after the other (existing low-parallelism pace). Stop when a page returns fewer than 100 forms. No count call. The progress text shows "page N".
 - `configurations` is always empty. Do not request it.
 - The API returns `ID` and `objCode` inside every option even when only `label` and `value` are requested. They cannot be skipped. Drop them when storing.
 - Options load lazily, per field, when the user opens the detail view:
@@ -152,10 +151,10 @@ categoryParameters:parameter:fieldDefinition:*
   - Forms (names, count).
   - Last modified.
   - Parameter ID, small.
-- Display types seen (friendly names to confirm for the ones marked ?):
-  - `TEXT` Text, `TXTA` Text area, `SLCT` Dropdown?, `MULT` Multi-select?, `RDIO` Radio?, `CHCK` Checkbox?, `CALC` Calculated?, `TYAH` Typeahead?, `DTXT` Descriptive text?, `RICH` Rich text.
-  - `EXTRNL` and `MULTEXTRNL`: external lookup, single and multiple?
-  - `INTRNL` and `MULTINTRNL`: internal lookup, single and multiple? (seen in the large instance)
+- Display types seen (friendly names accepted 2026-12-21; keep them in one lookup table so a change is one edit):
+  - `TEXT` Text, `TXTA` Text area, `SLCT` Dropdown, `MULT` Multi-select, `RDIO` Radio, `CHCK` Checkbox, `CALC` Calculated, `TYAH` Typeahead, `DTXT` Descriptive text, `RICH` Rich text.
+  - `EXTRNL` and `MULTEXTRNL`: external lookup, single and multiple
+  - `INTRNL` and `MULTINTRNL`: internal lookup, single and multiple (seen in the large instance)
   - `WFNATIVE` Workfront native field, `WFPLANNING`, `IMAGE`, `UIEXTNSION` (UI extension).
 - Data types seen: `TEXT`, `NMBR`, `DATE`, `DTTM`, `CURC`, `RICH`, `HTML`, `JSON`, `WIDGET`.
 - Show a spinner during any download: the field pull (with page progress) and the options load.
@@ -186,7 +185,9 @@ categoryParameters:parameter:fieldDefinition:*
 - Name clash handling: badge only. Confirmed.
 - Field query: the revised query, `configurations` dropped. Confirmed.
 - Version: the extension default. Confirmed.
-- Always page, count first for progress. Page size 100, stop on a short page. Decided 2026-12-21 (user delegated the page size).
+- Always page. Page size 100, stop on a short page, no count call, progress shows "page N". Decided 2026-12-21 (user delegated the page size).
+- Duplicate field payload: no two-pass pull in the first build. Closed 2026-12-21 (user: not needed).
+- Display type names: the table in section 8 is accepted. Closed 2026-12-21.
 - Storage: normalized record, write on hash change. Confirmed.
 - Options load lazily per field in the detail view (`param/{ID}`), with a spinner while loading. Cached per field after the first load. A refresh of the field list clears the options cache of that instance. Decided 2026-12-21.
 - Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
@@ -197,12 +198,7 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 11. Open items
 
-- Duplicate field payload (7.9 MB on the large instance). Idea (user): first call `category/search` with only the parameter IDs per form, then fetch the distinct fields. Problem: a filter with hundreds of IDs makes a long URL. Options to test:
-  - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
-  - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
-  - Chunks of about 100 IDs per call.
-- Friendly names for the display types marked with a question mark (section 8).
-- Does `category/count` work as expected?
+- None. All items closed on 2026-12-21. Next step: build the production code.
 
 ## 12. Release checklist (remove the spike)
 
