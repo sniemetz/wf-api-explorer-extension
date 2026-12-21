@@ -37,3 +37,6 @@ export function decideNav(st, url) {
 export function afterProbe(status) {
   return status === 200 ? 'authed' : 'wait';
 }
+
+// A 200 that is not the JSON count answer (for example an HTML login page) is not an authenticated API session.
+export const probeStatus = ({ status, count }) => (status === 200 && count === null ? 0 : status);

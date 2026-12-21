@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { redact, decideNav, afterProbe, MAX_PROBES } from '../extension/lib/connectFlow.js';
+import { redact, decideNav, afterProbe, probeStatus, MAX_PROBES } from '../extension/lib/connectFlow.js';
 
 const ORIGIN = 'https://acme.sb02.workfront.com';
 const ADOBE = 'https://experience.adobe.com/#/@123@AdobeOrg/so:acme-Sandbox2/workfront/home/workspaces';
@@ -68,4 +68,11 @@ test('afterProbe: 200 is authed, everything else waits', () => {
   assert.equal(afterProbe(200, false), 'authed');
   assert.equal(afterProbe(401, true), 'wait');
   assert.equal(afterProbe(0, false), 'wait');
+});
+
+test('probeStatus treats a 200 without a JSON count as not authenticated', () => {
+  assert.equal(probeStatus({ status: 200, count: 7 }), 200);
+  assert.equal(probeStatus({ status: 200, count: 0 }), 200);
+  assert.equal(probeStatus({ status: 200, count: null }), 0);
+  assert.equal(probeStatus({ status: 401, count: null }), 401);
 });

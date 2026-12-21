@@ -1,12 +1,13 @@
 import { HOST, EXPLORER_URL } from '../lib/config.js';
-import { fetchWithTimeout } from '../lib/http.js';
+import { fetchWithTimeout, fetchSession } from '../lib/http.js';
 import { createCache } from '../lib/cache.js';
 import { createApi } from '../lib/api.js';
 import { createSync } from '../lib/sync.js';
 import { loadVersions } from '../lib/bootstrap.js';
 import { defaultVersion, isValidVersion } from '../lib/versions.js';
 import { populate, prefetchFromCache, checkListAndPrefetch, ALARM } from '../lib/startup.js';
-import { handleSpikeMessage } from './spike.js';
+import { createInstanceApi } from '../lib/instanceApi.js';
+import { registerConnect } from './connect.js';
 import { createRefreshJob } from '../lib/refreshJob.js';
 
 const fetchFn = fetchWithTimeout();
@@ -49,7 +50,6 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // Popup asks for a prefetch when the user switches version (popup may close first).
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (handleSpikeMessage(msg, _sender, sendResponse)) return true;
   if (!isValidVersion(msg?.version)) return;
   if (msg.type === 'refresh') {
     refreshJob.start(msg.version).catch(log('refresh'));
@@ -59,3 +59,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type !== 'prefetch') return;
   prefetchFromCache({ host: HOST, version: msg.version, cache, sync }).catch(log('prefetch'));
 });
+
+// Instance connect flow (login window, probes). Pull and options handlers are added in later tasks.
+registerConnect({ api: createInstanceApi(fetchSession()) });
