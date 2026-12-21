@@ -8,6 +8,9 @@ import { defaultVersion, isValidVersion } from '../lib/versions.js';
 import { populate, prefetchFromCache, checkListAndPrefetch, ALARM } from '../lib/startup.js';
 import { createInstanceApi } from '../lib/instanceApi.js';
 import { registerConnect } from './connect.js';
+import { createFieldStore } from '../lib/fieldStore.js';
+import { createInstanceStore } from '../lib/instanceStore.js';
+import { createFieldsJob } from '../lib/fieldsJob.js';
 import { createRefreshJob } from '../lib/refreshJob.js';
 
 const fetchFn = fetchWithTimeout();
@@ -60,5 +63,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   prefetchFromCache({ host: HOST, version: msg.version, cache, sync }).catch(log('prefetch'));
 });
 
-// Instance connect flow (login window, probes). Pull and options handlers are added in later tasks.
-registerConnect({ api: createInstanceApi(fetchSession()) });
+// Instance connect flow (login window, probes) and the custom field pull. The options handler comes in a later task.
+const instanceApi = createInstanceApi(fetchSession());
+const fieldStore = createFieldStore(chrome.storage.local);
+const instanceStore = createInstanceStore(chrome.storage.local);
+const fieldsJob = createFieldsJob({ api: instanceApi, fieldStore, instanceStore, storage: chrome.storage.local });
+registerConnect({
+  api: instanceApi,
+  handlers: {
+    'inst-pull': async (m) => {
+      fieldsJob.start(m.instanceId, m.origin, m.version).catch(log('fields pull'));
+      return { started: true };
+    },
+  },
+});

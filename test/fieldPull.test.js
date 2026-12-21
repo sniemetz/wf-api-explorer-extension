@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pullFields } from '../extension/lib/fieldPull.js';
+import { pullFields, MAX_PAGES } from '../extension/lib/fieldPull.js';
+import { ApiError } from '../extension/lib/api.js';
 import { AuthError } from '../extension/lib/instanceApi.js';
 
 const O = 'https://a.b.workfront.com';
@@ -67,4 +68,16 @@ test('a custom page size is used for the limit and the stop rule', async () => {
 test('AuthError on page 2 rejects with no partial result', async () => {
   const api = fakeApi([100, 100], { failOn: 2 });
   await assert.rejects(pullFields({ api, origin: O, version: V }), AuthError);
+});
+
+test('a server that never returns a short page stops at MAX_PAGES with an ApiError', async () => {
+  let n = 0;
+  const api = { async fetchFormsPage(o, v, first) { n++; return forms(first, 100); } };
+  await assert.rejects(pullFields({ api, origin: O, version: V }), (e) => e instanceof ApiError && /too many pages/i.test(e.message));
+  assert.equal(n, MAX_PAGES);
+});
+
+test('a page larger than the limit is rejected', async () => {
+  const api = { async fetchFormsPage(o, v, first) { return forms(first, 101); } };
+  await assert.rejects(pullFields({ api, origin: O, version: V }), (e) => e instanceof ApiError);
 });
