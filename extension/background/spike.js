@@ -4,7 +4,12 @@ const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
 // Log origin + path + query KEYS only; values can hold tokens or state.
 // Hash only for experience.adobe.com (instance lives there); path part only, query values dropped.
 const ADOBE = 'https://experience.adobe.com';
-const hashPath = (u) => (u.origin === ADOBE ? u.hash.slice(0, 160).split('?')[0] : 'hash');
+const hashPath = (u) => {
+  if (u.origin !== ADOBE) return 'hash';
+  const h = u.hash.slice(1, 161).split('?')[0];
+  // Param-style hash (a=b&c=d) can hold tokens: log keys only. Path-style hash: log the path.
+  return h.includes('=') ? `keys:${[...new Set(new URLSearchParams(h).keys())].join(',')}` : h;
+};
 const redact = (raw) => {
   try {
     const u = new URL(raw);
