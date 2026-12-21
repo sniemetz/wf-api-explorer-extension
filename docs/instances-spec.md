@@ -1,6 +1,6 @@
 # Instances: custom fields from a Workfront instance (feature spec)
 
-Status: draft. Branch `poll-instances`. Auth flow verified by spike on 2026-12-21. Field retrieval not yet specified.
+Status: draft. Branch `poll-instances`. Auth flow verified by spike on 2026-12-21. Field retrieval and display specified 2026-12-21.
 
 ## 1. Goal
 
@@ -41,7 +41,7 @@ Status: draft. Branch `poll-instances`. Auth flow verified by spike on 2026-12-2
 
 ## 4. Connect flow
 
-Trigger: the user clicks NEW in the Instances view and enters domain and env. (Layout of the Instances view: section 6.)
+Trigger: the user clicks NEW in the Instances view and enters domain and env. (Layout of the Instances view: section 6. Display rules: section 8.)
 
 1. The popup asks the service worker to open the connect window, then closes.
 2. The worker records the connect window and the parent browser window.
@@ -64,12 +64,12 @@ Trigger: the user clicks NEW in the Instances view and enters domain and env. (L
 8. Failure shows the reason and **Retry**. Retry restarts at step 3.
 9. Success shows **Close**. Any close of the connect window reopens the toolbar popup.
 
-Open: the retry navigation was never needed in the spike. Remove it if no tenant needs it.
+The retry navigation was never needed in the spike. Remove it in the production build (decision log).
 
 ## 5. Data and storage
 
 - Instance record: `{ id, domain, env, label?, fieldsFetchedAt, fieldsVersion }`.
-- Field cache key: `instanceFields:{domain}.{env}`. Separate from the `chrome.storage.local` keys of the metadata cache.
+- Field cache: see section 9. Separate from the metadata cache keys.
 - No credentials, tokens or cookies are stored.
 - Instance list lives in `chrome.storage.local`.
 - Deleting an instance deletes its field cache. The extension cannot revoke the host permission for other uses, so call `chrome.permissions.remove` for that origin.
@@ -85,19 +85,109 @@ Open: the retry navigation was never needed in the spike. Remove it if no tenant
   - Time of the last field fetch, or `no data`.
   - **Get custom fields** button.
 - Fields tab: custom fields merge into the list of the matching object. Search covers them like built-in fields.
-- Presentation of a custom field (to confirm): label, API name, lastModified, field type, options (dropdown, select, radio, check), expression (calculated fields, if the API returns it).
+- Presentation: see section 8.
 
-## 7. Open items
+## 7. Field retrieval
 
-- Which API call returns custom fields, their form assignment and object type? Under investigation by the user.
-- How to map a custom field to an object code (`PROJ`, `TASK`, ...) and to the Fields list.
-- Does a field name clash with a built-in field name? How to mark the source.
-- Does the instance list need a user label, or do domain and env suffice?
-- Which version does the instance probe use: the cached highest version from the metadata probe, or the instance's own?
-- Other tenants may land somewhere other than `experience.adobe.com`. Add a manual **Check again** fallback.
-- Chrome version floor for `chrome.action.openPopup` (127) and `chrome.sidePanel` (114). Set `minimum_chrome_version`.
+Request (one page; version = the extension default, highest probed version):
 
-## 8. Release checklist (remove the spike)
+```
+GET {origin}/attask/api/{version}/category/search
+  ?fields=name,catObjCode,objTypes,
+    categoryParameters:customExpression,
+    categoryParameters:parameter:ID,name,label,displayType,dataType,isActive,lastUpdateDate,
+    categoryParameters:parameter:parameterOptions:label,value,
+    categoryParameters:parameter:fieldDefinition:*
+  &$$FIRST={n}&$$LIMIT={page}
+```
+
+(Write the field list in full with the `categoryParameters:parameter:` prefix on each parameter field, as in the working query.)
+
+- Why forms: a field is discoverable only when it is on a form. The API enforces this.
+- Count first: `GET {origin}/attask/api/{version}/category/count`. Use it to drive paging and progress ("page 3 of 11"). Not yet tested.
+- Always page. A plain call returns 100 forms at most (observed: 100 forms in a 2.7 MB result on one instance). Page size 50 forms. Run pages one after the other (existing low-parallelism pace).
+- `configurations` is always empty. Do not request it.
+- The API returns `ID` and `objCode` inside every option even when only `label` and `value` are requested. They cannot be skipped. Drop them when storing.
+- Option `value` equals `label` in 90% of rows. Keep `value`; it differs in 10%.
+- `lastUpdateDate` format: `2026-10-05T14:18:20:908+0200` (colon before the milliseconds). Parse with a custom function.
+- Results by instance size (measured):
+
+| Instance | Forms | Form-field rows | Distinct fields | Raw size |
+|---|---|---|---|---|
+| Test (sb02) | 63 | 468 | 376 | 0.2 MB |
+| Medium | 100 (cut off) | 2,966 | 1,439 | 2.7 MB |
+| Large | 509 | 13,476 | 6,365 | 13.3 MB |
+
+- Size drivers in the large file: options 8.1 MB (61%), expressions 1.1 MB, field payload repeated for fields on several forms 7.9 MB (up to 35 forms per field).
+- Possible later reductions (not in the first build):
+  - Fetch options lazily when the user opens a field. Bulk size drops to 5.2 MB. Needs a live session at click time.
+  - Two passes: forms with field IDs and expressions (2.4 MB), then the distinct fields from `param/search` (1.7 MB without options, 3.8 MB with). Total 4.1 to 6.2 MB. Needs a test that `param/search` returns only fields on forms.
+
+## 8. Display, merge and selection
+
+- Row: label on the far left, field name (the "API name") on the far right. No `DE:` prefix. A badge before the label marks a custom field.
+- Null label (descriptive text fields): show the name in the label position.
+- Sort: one list, sorted by name. Custom fields sit among the built-in fields.
+- Search matches label and name of custom fields as it does for built-in fields.
+- Merge key: `objTypes`. A field shows under every object type of every form it is on. `catObjCode` is not used.
+- The dropdown selects one instance. The Fields tab shows built-in fields plus the custom fields of the selected instance only. A change of instance replaces the custom fields. No data from the previous instance stays in memory.
+- Detail view (click on a row), in this order:
+  - Type: friendly name plus data type.
+  - Options: scrolling box with a fixed height (about 8 rows), option count in the heading. Largest seen: 259 options.
+  - Expression per form: scrolling monospace box. Longest seen: 20,699 characters.
+  - Lookup URL and JSON path (external lookups). `referenceField` (native fields).
+  - Forms (names, count).
+  - Last modified.
+  - Parameter ID, small.
+- Display types seen (friendly names to confirm for the ones marked ?):
+  - `TEXT` Text, `TXTA` Text area, `SLCT` Dropdown?, `MULT` Multi-select?, `RDIO` Radio?, `CHCK` Checkbox?, `CALC` Calculated?, `TYAH` Typeahead?, `DTXT` Descriptive text?, `RICH` Rich text.
+  - `EXTRNL` and `MULTEXTRNL`: external lookup, single and multiple?
+  - `INTRNL` and `MULTINTRNL`: internal lookup, single and multiple? (seen in the large instance)
+  - `WFNATIVE` Workfront native field, `WFPLANNING`, `IMAGE`, `UIEXTNSION` (UI extension).
+- Data types seen: `TEXT`, `NMBR`, `DATE`, `DTTM`, `CURC`, `RICH`, `HTML`, `JSON`, `WIDGET`.
+- Show an unknown display type as its code.
+- Name clash with a built-in field: badge only. Field names are unique per ID inside one instance (checked on all three data sets).
+
+## 9. Storage
+
+- Normalized record per instance, key `instanceFields:{domain}.{env}`:
+  - `fields`: by parameter ID, with label, name, display type, data type, options as `[label, value]` pairs, field definition, last modified, and `forms: [{name, expression}]`.
+  - `byObject`: object code to list of parameter IDs.
+  - `fetchedAt`, `version`.
+- Measured size when normalized: 2.5 MB for the large instance (6,365 fields), well below the raw 13.3 MB.
+- Write only when the content hash changes (same rule as the metadata cache).
+- The selected instance ID is stored once. The Fields tab reads only that instance's record.
+- Quota: `chrome.storage.local` allows about 10 MB (to verify), shared with the v1 cache. v1 cache on disk: about 1.2 MB (store build) and 2.8 MB (dev build with spike data). The on-disk size includes database overhead.
+- One large instance fits. Several large instances do not. Options:
+  - A. Keep `chrome.storage.local`, add the `unlimitedStorage` permission.
+  - B. Use IndexedDB for instance fields only. The v1 cache stays where it is.
+- Decision on A or B: open.
+
+## 10. Decision log (2026-12-21)
+
+- A form's `objTypes` decides where a field shows. Confirmed.
+- No `DE:` prefix in the display. Confirmed.
+- One name-sorted list with a badge for custom fields. Confirmed.
+- Name clash handling: badge only. Confirmed.
+- Field query: the revised query, `configurations` dropped. Confirmed.
+- Version: the extension default. Confirmed.
+- Always page, count first. Confirmed. Page size 50 (proposed, not yet confirmed).
+- Storage: normalized record, write on hash change. Confirmed.
+- Instance list shows `domain.env`. No user label.
+- Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
+- Production login tracking: `tabs.onUpdated` filtered by the login tab id instead of `webNavigation`.
+- `minimum_chrome_version`: 127.
+
+## 11. Open items
+
+- Page size: 50 forms (proposed).
+- Storage: `unlimitedStorage` or IndexedDB.
+- Friendly names for the display types marked with a question mark.
+- Does `category/count` work as expected?
+- Does `param/search` return only fields on forms? (Only for the two-pass option.)
+- Is `chrome.storage.local` quota 10 MB in the oldest supported Chrome?
+
+## 12. Release checklist (remove the spike)
 
 - Delete `background/spike.js`, `popup/spike.js`, `popup/spike-init.js`, `spike/`, and the spike panel in `popup.html`.
 - Remove the `sidePanel` permission and `side_panel` key. The side panel is not used.
@@ -108,7 +198,7 @@ Open: the retry navigation was never needed in the spike. Remove it if no tenant
 - Update `docs/privacy.md`: the extension reads the user's Workfront session through the browser and sends no data off device.
 - Update the Chrome Web Store listing for the new permissions.
 
-## 9. Spike history
+## 13. Spike history
 
 - Spike code: branch `poll-instances`, commits up to e93c40e.
 - Test panel: popup, **Spike** button. Connect window: `spike/connect.html`.
