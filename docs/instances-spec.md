@@ -120,6 +120,7 @@ categoryParameters:parameter:fieldDefinition:*
   - Show a spinner in the options box while the options download. Show an error with a retry link on 401 or network failure.
   - Cache the options per field after the first load. Later opens read the cache, with no request.
   - The bottom row shows when the field list was last pulled. The user can refresh when it is too old. There is no refetch on every open.
+  - A refresh of the field list clears the options cache of that instance.
   - Options are not searchable.
 - `lastUpdateDate` format: `2026-10-05T14:18:20:908+0200` (colon before the milliseconds). Parse with a custom function.
 - Results by instance size (measured):
@@ -187,7 +188,7 @@ categoryParameters:parameter:fieldDefinition:*
 - Version: the extension default. Confirmed.
 - Always page, count first. Confirmed. Page size 50 (proposed, not yet confirmed).
 - Storage: normalized record, write on hash change. Confirmed.
-- Options load lazily per field in the detail view (`param/{ID}`), with a spinner while loading. Cached per field after the first load. Decided 2026-12-21.
+- Options load lazily per field in the detail view (`param/{ID}`), with a spinner while loading. Cached per field after the first load. A refresh of the field list clears the options cache of that instance. Decided 2026-12-21.
 - Storage: `chrome.storage.local` with the `unlimitedStorage` permission. Decided 2026-12-21.
 - Instance list shows `domain.env`. No user label.
 - Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
@@ -196,7 +197,6 @@ categoryParameters:parameter:fieldDefinition:*
 
 ## 11. Open items
 
-- Does a refresh of the field list clear the cached options? (Proposed: yes, so one refresh makes everything current. Not confirmed.)
 - Duplicate field payload (7.9 MB on the large instance). Idea (user): first call `category/search` with only the parameter IDs per form, then fetch the distinct fields. Problem: a filter with hundreds of IDs makes a long URL. Options to test:
   - `param/search` paged, no ID filter. Needs a test that it returns only fields on forms (compare `param/count` with 6,365 on the large instance).
   - A POST with a `method=GET` override, to carry the ID filter in the body. Not tested.
