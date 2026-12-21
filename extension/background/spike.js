@@ -22,6 +22,8 @@ const valid = (m) => ORIGIN_RE.test(m?.origin) && VER_RE.test(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
 const MAX_PROBES = 8;
+const BUILD = 7;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function log(msg) {
   const { [LOG]: old = [] } = await chrome.storage.local.get(LOG);
@@ -83,10 +85,21 @@ async function onNav(d) {
     await log('AUTHED: closing login window');
     await chrome.storage.local.remove(KEY);
     await chrome.windows.remove(st.windowId).catch(() => {});
+    let lastErr;
+    let opened = false;
+    for (let i = 1; i <= 5 && !opened; i++) {
+      try {
+        await chrome.windows.update(st.parentWindowId, { focused: true });
+        await chrome.action.openPopup({ windowId: st.parentWindowId });
+        opened = true;
+        await log(`OPENPOPUP ok (window ${st.parentWindowId}, attempt ${i})`);
+      } catch (e) {
+        lastErr = e;
+        await sleep(200);
+      }
+    }
     try {
-      await chrome.windows.update(st.parentWindowId, { focused: true });
-      await chrome.action.openPopup({ windowId: st.parentWindowId });
-      await log(`OPENPOPUP ok (window ${st.parentWindowId})`);
+      if (!opened) throw lastErr;
       if (st.closeHostAfter) {
         await chrome.windows.remove(st.closeHostAfter).catch(() => {});
         await log(`closed host window ${st.closeHostAfter}`);
@@ -132,7 +145,7 @@ export function handleSpikeMessage(msg, sender, sendResponse) {
     sendResponse({ ok: false, error: 'rejected' });
     return false;
   }
-  log(`MSG ${msg.type}`);
+  log(`MSG ${msg.type} build=${BUILD}`);
   if (msg?.type === 'spike-check') {
     check(msg).then((ok) => sendResponse({ ok })).catch((e) => { log(`CHECK ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
