@@ -60,6 +60,7 @@ async function onNav(d) {
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
   if (!st || d.tabId !== st.tabId) return;
   await log(`NAV ${redact(d.url)}`);
+  if (new URL(d.url).origin === ADOBE && !new URL(d.url).hash) return; // wait for the hash update
   const u = new URL(d.url);
   const onInstance = u.origin === st.origin && !u.pathname.startsWith('/login');
   const onAdobe = u.origin === ADOBE;
@@ -79,6 +80,10 @@ async function onNav(d) {
 }
 
 chrome.webNavigation.onCompleted.addListener((d) => { onNav(d).catch(console.error); });
+// experience.adobe.com is a SPA: the instance shows up in the hash after load.
+const onSpa = (d) => { onNav(d).catch(console.error); };
+chrome.webNavigation.onReferenceFragmentUpdated.addListener(onSpa);
+chrome.webNavigation.onHistoryStateUpdated.addListener(onSpa);
 chrome.webNavigation.onBeforeNavigate.addListener(async (d) => {
   if (d.frameId !== 0) return;
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
