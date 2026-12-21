@@ -6,6 +6,7 @@ import { createSync } from '../lib/sync.js';
 import { loadVersions } from '../lib/bootstrap.js';
 import { defaultVersion, isValidVersion } from '../lib/versions.js';
 import { populate, prefetchFromCache, checkListAndPrefetch, ALARM } from '../lib/startup.js';
+import { handleSpikeMessage } from './spike.js';
 import { createRefreshJob } from '../lib/refreshJob.js';
 
 const fetchFn = fetchWithTimeout();
@@ -48,6 +49,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // Popup asks for a prefetch when the user switches version (popup may close first).
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (handleSpikeMessage(msg, sendResponse)) return true;
   if (!isValidVersion(msg?.version)) return;
   if (msg.type === 'refresh') {
     refreshJob.start(msg.version).catch(log('refresh'));
