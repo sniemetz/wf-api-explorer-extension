@@ -49,7 +49,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // Popup asks for a prefetch when the user switches version (popup may close first).
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (handleSpikeMessage(msg, sendResponse)) return true;
+  if (handleSpikeMessage(msg, _sender, sendResponse)) return true;
   if (!isValidVersion(msg?.version)) return;
   if (msg.type === 'refresh') {
     refreshJob.start(msg.version).catch(log('refresh'));

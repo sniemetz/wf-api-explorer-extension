@@ -1,4 +1,16 @@
 // SPIKE (branch poll-instances): SSO login window + auth probe. Throwaway code.
+import { isValidVersion } from '../lib/versions.js';
+
+const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
+// Log origin + path + query KEYS only; values can hold tokens or state.
+const redact = (raw) => {
+  try {
+    const u = new URL(raw);
+    const keys = [...new Set(u.searchParams.keys())];
+    return `${u.origin}${u.pathname}${keys.length ? ` ?[${keys.join(',')}]` : ''}${u.hash ? ' #[hash]' : ''}`;
+  } catch { return '(unparsable url)'; }
+};
+const valid = (m) => ORIGIN_RE.test(m?.origin) && isValidVersion(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
 
@@ -10,21 +22,24 @@ async function log(msg) {
 }
 
 export async function check({ origin, version }) {
+  if (!valid({ origin, version })) throw new Error('invalid origin or version');
   const url = `${origin}/attask/api/${version}/proj/count`;
   try {
     const res = await fetch(url, { credentials: 'include', redirect: 'manual' });
     const ct = res.headers.get('content-type') || '';
     let body = '';
     try { body = (await res.text()).slice(0, 120).replace(/\s+/g, ' '); } catch { /* opaque */ }
-    await log(`CHECK ${url} -> status=${res.status} type=${res.type} ct=${ct} body="${body}"`);
+    await log(`CHECK ${redact(url)} -> status=${res.status} type=${res.type} ct=${ct} body="${body}"`);
     return res.status === 200 && ct.includes('json');
   } catch (e) {
-    await log(`CHECK ${url} -> ERROR ${e.message}`);
+    await log(`CHECK ${redact(url)} -> ERROR ${e.message}`);
     return false;
   }
 }
 
 export async function openLogin({ origin, version, screenW, screenH, overlap = 60 }) {
+  if (!valid({ origin, version })) throw new Error('invalid origin or version');
+  if (![screenW, screenH, overlap].every(Number.isFinite)) throw new Error('invalid geometry');
   const width = 480;
   const height = Math.round(screenH * 0.9);
   const win = await chrome.windows.getLastFocused();
@@ -41,7 +56,7 @@ async function onNav(d) {
   if (d.frameId !== 0) return;
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
   if (!st || d.tabId !== st.tabId) return;
-  await log(`NAV ${d.url}`);
+  await log(`NAV ${redact(d.url)}`);
   const u = new URL(d.url);
   if (u.origin === st.origin && !u.pathname.startsWith('/login')) {
     if (await check(st)) {
@@ -56,7 +71,7 @@ chrome.webNavigation.onCompleted.addListener((d) => { onNav(d).catch(console.err
 chrome.webNavigation.onBeforeNavigate.addListener(async (d) => {
   if (d.frameId !== 0) return;
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
-  if (st && d.tabId === st.tabId) await log(`BEFORE ${d.url}`);
+  if (st && d.tabId === st.tabId) await log(`BEFORE ${redact(d.url)}`);
 });
 chrome.windows.onRemoved.addListener(async (id) => {
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
@@ -66,13 +81,16 @@ chrome.windows.onRemoved.addListener(async (id) => {
   }
 });
 
-export function handleSpikeMessage(msg, sendResponse) {
+export function handleSpikeMessage(msg, sender, sendResponse) {
+  if (!String(msg?.type).startsWith('spike-')) return false;
+  const own = sender?.id === chrome.runtime.id && !sender.tab && sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
+  if (!own || !valid(msg)) { sendResponse({ ok: false, error: 'rejected' }); return false; }
   if (msg?.type === 'spike-check') {
-    check(msg).then((ok) => sendResponse({ ok }));
+    check(msg).then((ok) => sendResponse({ ok })).catch((e) => { log(`CHECK ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
   }
   if (msg?.type === 'spike-login') {
-    openLogin(msg).then(() => sendResponse({ ok: true })).catch((e) => log(`LOGIN ERROR ${e.message}`));
+    openLogin(msg).then(() => sendResponse({ ok: true })).catch((e) => { log(`LOGIN ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
   }
   return false;

@@ -1,8 +1,14 @@
 // SPIKE (branch poll-instances): throwaway test panel.
 const LOG = 'spikeLog';
 const $ = (id) => document.getElementById(id);
+const NAME_RE = /^[a-z0-9-]+$/;
 const origin = () => `https://${$('spDomain').value.trim()}.${$('spEnv').value.trim()}.workfront.com`;
+const inputsOk = () => NAME_RE.test($('spDomain').value.trim()) && NAME_RE.test($('spEnv').value.trim());
 const base = () => ({ origin: origin(), version: $('spVer').value.trim() });
+async function note(msg) {
+  const { [LOG]: old = [] } = await chrome.storage.local.get(LOG);
+  await chrome.storage.local.set({ [LOG]: [...old, `${new Date().toLocaleTimeString()} ${msg}`].slice(-80) });
+}
 
 async function renderLog() {
   const { [LOG]: lines = [] } = await chrome.storage.local.get(LOG);
@@ -13,11 +19,12 @@ async function renderLog() {
 export function initSpike() {
   $('spikeBtn').addEventListener('click', () => { $('spike').hidden = !$('spike').hidden; renderLog(); });
   $('spPerm').addEventListener('click', async () => {
+    if (!inputsOk()) return note('INPUT invalid domain/env (a-z, 0-9, - only)');
     const granted = await chrome.permissions.request({ origins: [`${origin()}/*`] });
-    await chrome.storage.local.set({ [LOG]: [...((await chrome.storage.local.get(LOG))[LOG] || []), `${new Date().toLocaleTimeString()} PERM ${origin()} granted=${granted}`] });
+    await note(`PERM ${origin()} granted=${granted}`);
   });
-  $('spCheck').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'spike-check', ...base() }));
-  $('spLogin').addEventListener('click', () => chrome.runtime.sendMessage({
+  $('spCheck').addEventListener('click', () => inputsOk() ? chrome.runtime.sendMessage({ type: 'spike-check', ...base() }) : note('INPUT invalid domain/env'));
+  $('spLogin').addEventListener('click', () => !inputsOk() ? note('INPUT invalid domain/env') : chrome.runtime.sendMessage({
     type: 'spike-login', ...base(), screenW: screen.availWidth, screenH: screen.availHeight, overlap: Number($('spOverlap').value) || 60,
   }));
   $('spClear').addEventListener('click', () => chrome.storage.local.remove(LOG));
