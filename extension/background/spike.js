@@ -22,7 +22,7 @@ const valid = (m) => ORIGIN_RE.test(m?.origin) && VER_RE.test(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
 const MAX_PROBES = 8;
-const BUILD = 8;
+const BUILD = 9;
 const STATUS = 'connectStatus'; // read by spike/connect.js
 const CONNECT_WIN = 'connectWin';
 const setStatus = (state, extra = {}) => chrome.storage.local.set({ [STATUS]: { state, at: Date.now(), ...extra } });
@@ -39,7 +39,7 @@ export async function check(m) { return (await checkFull(m)).ok; }
 
 export async function checkFull({ origin, version }) {
   if (!valid({ origin, version })) throw new Error('invalid origin or version');
-  const url = `${origin}/attask/api/${version}/proj/count`;
+  const url = `${origin}/attask/api/${version}/param/count?isActive=true`;
   try {
     const res = await fetch(url, { credentials: 'include', redirect: 'manual' });
     const ct = res.headers.get('content-type') || '';

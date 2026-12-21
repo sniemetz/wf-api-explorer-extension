@@ -23,9 +23,11 @@ Status: draft. Branch `poll-instances`. Auth flow verified by spike on 2026-12-2
 
 ## 3. Verified facts (spike, instance `ecxioaustriagmbhpartner.sb02`)
 
-- Probe: `GET https://{domain}.{env}.workfront.com/attask/api/{version}/proj/count`.
+- Probe (from 2026-12-21, build 9): `GET https://{domain}.{env}.workfront.com/attask/api/v22.0/param/count?isActive=true`.
   - Not authenticated: HTTP 401, JSON body, `AuthenticationException`.
-  - Authenticated: HTTP 200, `{"data":{"count":N}}`.
+  - Authenticated: HTTP 200, `{"data":{"count":N}}`. N is the number of active custom fields (parameters) the user can see.
+  - N = 0: authenticated, but the user has no access to custom fields, or the instance has none. Show this state. Do not fetch fields.
+  - Spike results before build 9 used `proj/count`. That call proved the session works. It does not prove access to fields.
 - Version form in the spike URL: `v23.0`. The v1 code uses `/v23.0` (leading slash). Use one form in production.
 - Login: open `https://{domain}.{env}.workfront.com/login` in a window.
 - SSO chain seen: `auth.services.adobe.com`, `federatedid-na1.services.adobe.com`, Duo (`*.duosecurity.com`), `adobeid-na1.services.adobe.com/ims/fromSusi`.
@@ -46,7 +48,7 @@ Trigger: the user clicks NEW in the Instances view and enters domain and env. (L
 3. The window checks `chrome.permissions.contains` for the instance origin.
    - Missing: show **Grant access**. The click calls `chrome.permissions.request`.
    - Denied: show failure with **Retry** and **Close**.
-4. The window probes `proj/count` through the worker.
+4. The window probes `param/count?isActive=true` through the worker.
    - 200: skip to step 7.
    - Other: continue.
 5. The worker opens the login window.
@@ -58,7 +60,7 @@ Trigger: the user clicks NEW in the Instances view and enters domain and env. (L
    - 200: close the login window, set status `authed`.
    - 401 on the Adobe landing: navigate the tab to `{origin}/login` once. A second 401 sets status `failed`.
    - The user closes the login window: status `failed`.
-7. The window probes again and shows `{instance} is authenticated` and the project count (HTTP 200).
+7. The window probes again and shows `{instance} is authenticated` and the active custom field count (HTTP 200). Count 0 shows "authenticated, but no custom fields available".
 8. Failure shows the reason and **Retry**. Retry restarts at step 3.
 9. Success shows **Close**. Any close of the connect window reopens the toolbar popup.
 

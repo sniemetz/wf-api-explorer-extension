@@ -27,9 +27,12 @@ async function validate() {
   step('sVal', 'wait');
   const r = await send({ type: 'spike-check' });
   if (r?.ok) {
-    step('sVal', 'ok', `Validation: project count = ${r.count ?? 'n/a'} (HTTP 200)`);
-    $('msg').textContent = `${new URL(origin).hostname} is authenticated.`;
-    $('msg').className = 'ok';
+    step('sVal', 'ok', `Validation: active custom fields = ${r.count ?? 'n/a'} (HTTP 200)`);
+    const none = r.count === 0;
+    $('msg').textContent = none
+      ? `${new URL(origin).hostname} is authenticated, but no custom fields are available to this user.`
+      : `${new URL(origin).hostname} is authenticated.`;
+    $('msg').className = none ? 'wait' : 'ok';
     show('close', true);
     show('retry', false);
   } else {
@@ -65,7 +68,7 @@ async function run() {
   show('retry', false);
   show('close', false);
   step('sAuth', 'idle', 'Authentication');
-  step('sVal', 'idle', 'Validation (project count)');
+  step('sVal', 'idle', 'Validation (active custom fields)');
   if (!(await ensurePermission())) { fail('Access was not granted.'); return; }
   // Already authenticated? Then no login window is needed.
   step('sAuth', 'wait', 'Authentication: checking session');
