@@ -82,6 +82,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     if (!st.list.length) dom.instList.append(el('div', { class: 'msg', text: 'No instances yet' }));
     dom.instDelete.disabled = !viewed();
     dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'Delete';
+    dom.instDelete.classList.toggle('armed', armed.state === 'armed');
     renderRight();
   }
 
