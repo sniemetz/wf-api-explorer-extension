@@ -3,7 +3,8 @@
 const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
 // Log origin + path + query KEYS only; values can hold tokens or state.
 // Hash only for experience.adobe.com (instance lives there); path part only, query values dropped.
-const hashPath = (u) => (u.hostname === 'experience.adobe.com' ? u.hash.slice(0, 160).split('?')[0] : 'hash');
+const ADOBE = 'https://experience.adobe.com';
+const hashPath = (u) => (u.origin === ADOBE ? u.hash.slice(0, 160).split('?')[0] : 'hash');
 const redact = (raw) => {
   try {
     const u = new URL(raw);
@@ -61,14 +62,17 @@ async function onNav(d) {
   await log(`NAV ${redact(d.url)}`);
   const u = new URL(d.url);
   const onInstance = u.origin === st.origin && !u.pathname.startsWith('/login');
-  const onAdobe = u.hostname === 'experience.adobe.com';
+  const onAdobe = u.origin === ADOBE;
   if (!onInstance && !onAdobe) return;
   if (await check(st)) {
     await log('AUTHED: closing login window');
     await chrome.storage.local.remove(KEY);
     await chrome.windows.remove(st.windowId).catch(() => {});
   } else if (onAdobe && !st.retried) {
-    await chrome.storage.local.set({ [KEY]: { ...st, retried: true } });
+    const { [KEY]: cur } = await chrome.storage.local.get(KEY);
+    const tab = await chrome.tabs.get(st.tabId).catch(() => null);
+    if (!cur || cur.tabId !== st.tabId || cur.windowId !== st.windowId || !tab || tab.windowId !== st.windowId) return;
+    await chrome.storage.local.set({ [KEY]: { ...cur, retried: true } });
     await log(`RETRY: landed on Adobe, still 401; navigating to ${st.origin}/login`);
     await chrome.tabs.update(st.tabId, { url: `${st.origin}/login` });
   }
