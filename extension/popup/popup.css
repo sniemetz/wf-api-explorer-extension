@@ -79,6 +79,7 @@ button.objlink { color: var(--accent); cursor: pointer; text-decoration: underli
 /* Instances */
 main[hidden], #bottomRow[hidden] { display: none; }
 #instLeft .instButtons { display: flex; gap: 6px; }
+#instList .row { align-items: center; padding-left: 4px; }
 #instList { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--tint); }
 #instRight { border: 1px solid var(--line); border-radius: 4px; padding: 8px; background: var(--tint); gap: 6px; overflow-y: auto; }
 #instRight dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }

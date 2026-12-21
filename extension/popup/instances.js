@@ -27,6 +27,15 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   });
   const conn = createStatusCache({ check });
 
+  // Redraw the list-row dots from the cache. No rebuild, so the pane stays untouched.
+  function paintDots() {
+    for (const d of dom.instList.querySelectorAll('.dot[data-id]')) {
+      const a = dotAttrs(d.dataset.id);
+      d.className = a.class;
+      d.title = a.title;
+      d.setAttribute('aria-label', a['aria-label']);
+    }
+  }
   const dotAttrs = (id) => {
     const { cls, label } = dotInfo(conn.peek(id) ?? 'checking');
     return { class: cls, title: label, 'aria-label': label, role: 'img' };
@@ -35,9 +44,11 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   function ensure(inst) {
     st.probing.add(inst.id);
     paintPane();
+    paintDots();
     conn.get(inst).then(() => {
       st.probing.delete(inst.id);
       paintPane();
+      paintDots();
       if (inst.id === st.selected) renderBottom();
       if (inst.id === st.viewId && !st.form) renderView();
     });
@@ -51,8 +62,8 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     st.selected = await instanceStore.getSelected();
     if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected ?? st.list[0]?.id ?? null;
     render();
-    // Probe the selected and the viewed instance (the Instances view shows a dot for the viewed one).
-    for (const i of new Set([chosen(), viewed()])) if (i) ensure(i);
+    // Probe every instance: each list row shows a dot.
+    for (const i of st.list) ensure(i);
   }
 
   const viewed = () => st.list.find((i) => i.id === st.viewId);
@@ -84,7 +95,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   function renderView() {
     dom.instList.replaceChildren(...st.list.map((i) => el('div', {
       class: 'row', role: 'option', 'aria-selected': String(i.id === st.viewId),
-    }, el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); ensure(i); } }))));
+    }, el('span', { ...dotAttrs(i.id), 'data-id': i.id }), el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); ensure(i); } }))));
     if (!st.list.length) dom.instList.append(el('div', { class: 'msg', text: 'No instances yet' }));
     dom.instDelete.disabled = !viewed();
     dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'Delete';
@@ -112,7 +123,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
         el('dt', { text: 'Last pull' }), el('dd', { text: when(inst.fieldsFetchedAt) }),
         el('dt', { text: 'Custom fields' }), el('dd', { text: record ? String(Object.keys(record.fields).length) : '-' }),
         el('dt', { text: 'API version' }), el('dd', { text: inst.fieldsVersion ?? '-' })),
-      el('div', { class: 'form-actions' }, el('span', dotAttrs(inst.id)), reconnect, pull),
+      el('div', { class: 'form-actions' }, reconnect, pull),
       el('div', { class: 'hint', text: 'Reconnect opens the login window again.' }),
       status,
     );
