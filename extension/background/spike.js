@@ -46,18 +46,20 @@ export async function check({ origin, version }) {
   }
 }
 
-export async function openLogin({ origin, version, screenW, screenH, overlap = 60 }) {
+export async function openLogin({ origin, version, screenW, screenH, overlap = 60 }, hostWindowId) {
   if (!valid({ origin, version })) throw new Error('invalid origin or version');
   if (![screenW, screenH, overlap].every(Number.isFinite)) throw new Error('invalid geometry');
   const width = 480;
   const height = Math.round(screenH * 0.9);
-  const win = await chrome.windows.getLastFocused();
+  const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
+  const host = hostWindowId ? await chrome.windows.get(hostWindowId).catch(() => null) : null;
+  const closeHostAfter = host?.type === 'popup' ? host.id : null;
   const left = Math.max(0, Math.min((win.left ?? 0) + (win.width ?? screenW) - overlap, screenW - width));
   const top = Math.round(screenH * 0.05);
   const created = await chrome.windows.create({
     url: `${origin}/login`, type: 'popup', width, height, left, top, focused: true,
   });
-  await chrome.storage.local.set({ [KEY]: { parentWindowId: win.id, windowId: created.id, tabId: created.tabs[0].id, origin, version } });
+  await chrome.storage.local.set({ [KEY]: { parentWindowId: win.id, closeHostAfter, windowId: created.id, tabId: created.tabs[0].id, origin, version } });
   await log(`LOGIN parent window ${win.id} type=${win.type}; window ${created.id} opened at left=${left} top=${top} ${width}x${height}`);
 }
 
@@ -84,6 +86,10 @@ async function onNav(d) {
     try {
       await chrome.action.openPopup({ windowId: st.parentWindowId });
       await log(`OPENPOPUP ok (window ${st.parentWindowId})`);
+      if (st.closeHostAfter) {
+        await chrome.windows.remove(st.closeHostAfter).catch(() => {});
+        await log(`closed host window ${st.closeHostAfter}`);
+      }
     } catch (e) {
       await log(`OPENPOPUP failed (window ${st.parentWindowId}): ${e.message}`);
     }
@@ -119,7 +125,7 @@ chrome.windows.onRemoved.addListener(async (id) => {
 
 export function handleSpikeMessage(msg, sender, sendResponse) {
   if (!String(msg?.type).startsWith('spike-')) return false;
-  const own = sender?.id === chrome.runtime.id && !sender.tab && sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
+  const own = sender?.id === chrome.runtime.id && sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
   if (!own || !valid(msg)) {
     log(`REJECTED own=${own} origin=${msg?.origin} version=${msg?.version}`);
     sendResponse({ ok: false, error: 'rejected' });
@@ -131,7 +137,7 @@ export function handleSpikeMessage(msg, sender, sendResponse) {
     return true;
   }
   if (msg?.type === 'spike-login') {
-    openLogin(msg).then(() => sendResponse({ ok: true })).catch((e) => { log(`LOGIN ERROR ${e.message}`); sendResponse({ ok: false }); });
+    openLogin(msg, sender.tab?.windowId).then(() => sendResponse({ ok: true })).catch((e) => { log(`LOGIN ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
   }
   return false;
