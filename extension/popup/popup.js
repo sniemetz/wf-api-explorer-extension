@@ -15,6 +15,7 @@ import { mergeFields } from '../lib/mergeFields.js';
 import { describeCustomField } from '../lib/fieldPresentation.js';
 import { renderCustomDetail } from './customDetail.js';
 import { initInstances } from './instances.js';
+import { isIncognitoWindow } from '../lib/incognito.js';
 import { renderObjectList, showMessage, debounce, renderDetailHead, renderTabs, renderItems } from './render.js';
 
 const fetchFn = fetchWithTimeout();
@@ -85,8 +86,9 @@ const entriesFor = (key) => (key === 'fields'
   ? mergeFields(tabEntries(state.detail, 'fields'), state.record, state.selected?.objCode)
   : tabEntries(state.detail, key));
 
+// Window of this popup; unknown counts as incognito (lib/incognito.js).
+const incognito = isIncognitoWindow(await chrome.windows.getCurrent().catch(() => null));
 // Only the selected instance is held in memory; a change of instance replaces the record and drops the options.
-const incognito = chrome.extension.inIncognitoContext;
 async function loadRecord() {
   const id = incognito ? null : await instanceStore.getSelected(); // no custom fields in incognito
   state.optionsMem = new Map();

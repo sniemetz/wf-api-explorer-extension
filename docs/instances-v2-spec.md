@@ -106,7 +106,8 @@ Status: approved, 2026-12-21. Branch `poll-instances`. Builds on `docs/instances
 ## 10. Incognito (added 2026-12-21, user decision A2)
 
 - Reason: the worker and all extension pages send requests with the normal profile's cookies. An incognito login cannot serve the extension, so an incognito popup would show the normal profile's status and could log the wrong account in. (Test on 2026-12-21: an incognito popup's `fetch` to an instance used the normal profile's session.)
-- In an incognito popup (`chrome.extension.inIncognitoContext`):
+- Detection: `chrome.windows.getCurrent().incognito` of the popup's window. `chrome.extension.inIncognitoContext` is always false in `spanning` mode and is not used. An unknown window state counts as incognito (fail closed).
+- In an incognito popup:
   - The **Instances** button and the bottom row are hidden.
   - The Fields tab shows built-in fields only, as in 1.x. Stored custom fields are not merged.
   - No probe, connect or pull runs.
