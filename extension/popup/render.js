@@ -56,14 +56,16 @@ const list = (v) => (Array.isArray(v) ? v.join(', ') : v == null ? '-' : String(
 // newlines or shell syntax could otherwise be pasted into a terminal). All live v22 names match.
 export const SAFE_NAME = /^[A-Za-z0-9_:.\-]{1,128}$/;
 
-// Custom field names are free text (spaces, umlauts). Only control and format characters are refused.
-export const SAFE_CUSTOM_NAME = /^[^\p{C}]{1,200}$/u;
+// Custom field names are free text set by instance admins. Allowlist: letters (any script), digits, space and _ : . -
+// No shell metacharacters, quotes or control characters, and no leading dash. A name outside this set is not copied.
+export const SAFE_CUSTOM_NAME = /^(?!-)[\p{L}\p{N} _:.\-]{1,200}$/u;
 
 // A muted button that shows `label` and copies `value` (when it passes `safe`), saying "Copied" for a second.
 export function copyButton(label, value, { safe = SAFE_NAME, title = 'Click to copy' } = {}) {
   const btn = el('button', { type: 'button', class: 'copy', title, text: label });
   btn.addEventListener('click', async () => {
-    if (!safe.test(value)) return;
+    const flash = (text) => { btn.textContent = text; setTimeout(() => { btn.textContent = label; }, 1000); };
+    if (!safe.test(value)) return flash('Not copied');
     try {
       await navigator.clipboard.writeText(value);
     } catch {
