@@ -43,7 +43,14 @@ Status: approved, 2026-12-21. Branch `poll-instances`. Builds on `docs/instances
   - **Save** validates domain and env as today. On success it stores the instance and returns to the instance in view. It asks for no permission and opens no window.
   - Duplicate or invalid input: show the existing error text.
   - The saved instance shows a red dot until the user connects.
-- **Reconnect** is unchanged: it opens the connect window (v1 section 4).
+- **Reconnect** opens the connect window (v1 section 4).
+- **Get custom fields** (added 2026-12-21, user decision) sits after **Reconnect** and acts on the instance in view, not the selected one. It behaves like the bottom-row button: connected, it pulls; not connected, it connects first and then pulls (V3).
+- Button states in the pane:
+  - Connected: **Reconnect** disabled, **Get custom fields** enabled.
+  - Not connected: both enabled.
+  - Probe running (grey dot): both disabled.
+  - A pull running: **Get custom fields** disabled.
+- The pull progress and result show under the buttons, for the instance they belong to. The bottom row shows them as before.
 - None does not appear in the Instances view. It is not an instance.
 
 ## 5. Bottom row

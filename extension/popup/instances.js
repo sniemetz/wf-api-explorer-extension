@@ -10,7 +10,7 @@ const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
 
 // deps: dom refs, instanceStore, fieldStore, getVersion() -> 'v23.0' | null, onChange() after the selection or the stored fields change.
 export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local }) {
-  const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false };
+  const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false, status: { text: '', busy: false, instanceId: null }, pane: null, probing: new Set() };
 
   // Live probe, cached 60 s in popup memory (spec v2 sec 3).
   const check = createCheck({
@@ -27,7 +27,11 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   };
   // Probe one instance, then redraw the dots that show it.
   function ensure(inst) {
+    st.probing.add(inst.id);
+    paintPane();
     conn.get(inst).then(() => {
+      st.probing.delete(inst.id);
+      paintPane();
       if (inst.id === st.selected) renderBottom();
       if (inst.id === st.viewId && !st.form) renderView();
     });
@@ -82,14 +86,18 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   }
 
   async function renderRight() {
-    if (st.form) return renderForm();
+    if (st.form) { st.pane = null; return renderForm(); }
     const inst = viewed();
     if (!inst) {
+      st.pane = null;
       dom.instRight.replaceChildren(el('div', { class: 'hint', text: 'Select an instance, or click New.' }));
       return;
     }
     const record = await fieldStore.get(inst.id);
     if (viewed()?.id !== inst.id || st.form) return;
+    const reconnect = el('button', { type: 'button', text: 'Reconnect', onClick: () => connect(inst) });
+    const pull = el('button', { type: 'button', text: 'Get custom fields', onClick: () => pullFor(inst) });
+    const status = el('div', { class: 'hint', role: 'status' });
     dom.instRight.replaceChildren(
       el('dl', {},
         el('dt', { text: 'Domain' }), el('dd', { text: inst.domain }),
@@ -97,9 +105,37 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
         el('dt', { text: 'Last pull' }), el('dd', { text: when(inst.fieldsFetchedAt) }),
         el('dt', { text: 'Custom fields' }), el('dd', { text: record ? String(Object.keys(record.fields).length) : '-' }),
         el('dt', { text: 'API version' }), el('dd', { text: inst.fieldsVersion ?? '-' })),
-      el('div', { class: 'form-actions' }, el('span', dotAttrs(inst.id)), el('button', { type: 'button', text: 'Reconnect', onClick: () => connect(inst) })),
+      el('div', { class: 'form-actions' }, el('span', dotAttrs(inst.id)), reconnect, pull),
       el('div', { class: 'hint', text: 'Reconnect opens the login window again.' }),
+      status,
     );
+    st.pane = { id: inst.id, reconnect, pull, status };
+    paintPane();
+    paintStatus();
+  }
+
+  // Pane buttons (spec v2, decided 2026-12-21): connected: Reconnect off. Not connected: both on. Probe running: both off. A pull running: Get custom fields off.
+  function paintPane() {
+    const p = st.pane;
+    if (!p) return;
+    const probing = st.probing.has(p.id);
+    p.reconnect.disabled = probing || conn.peek(p.id) === 'connected';
+    p.pull.disabled = probing || st.running;
+  }
+
+  // One status line, shown in the bottom row and, for the instance it is about, in the pane.
+  function setStatus(text, { busy = false, instanceId = null } = {}) {
+    st.status = { text, busy, instanceId };
+    paintStatus();
+  }
+  function paintStatus() {
+    const { text, busy, instanceId } = st.status;
+    const fill = (node) => (busy ? node.replaceChildren(el('span', { class: 'spinner' }), text) : (node.textContent = text));
+    fill(dom.instStatus);
+    if (st.pane) {
+      st.pane.status.textContent = '';
+      if (instanceId === st.pane.id) fill(st.pane.status);
+    }
   }
 
   function renderForm() {
@@ -179,39 +215,43 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     if (chosen()) ensure(chosen());
   });
 
-  dom.instPull.addEventListener('click', async () => {
-    const inst = chosen();
-    const version = getVersion();
+  // Pull for one instance (bottom row: the selected one; pane: the one in view).
+  async function pullFor(inst) {
     if (!inst) return;
+    const version = getVersion();
     // Without an API version no request is possible: do not connect, say why.
-    if (!version) { dom.instStatus.textContent = 'No API version is known yet. Open the explorer once with a network connection.'; return; }
+    if (!version) { setStatus('No API version is known yet. Open the explorer once with a network connection.', { instanceId: inst.id }); return; }
     const origin = originOf(inst);
     // Not connected: connect first, the worker pulls when the connect succeeds. The popup closes here.
     if ((await conn.get(inst)) !== 'connected') { await connect(inst, { pull: true, instanceId: inst.id }); return; }
-    dom.instStatus.textContent = '';
+    setStatus('', { instanceId: inst.id });
     st.running = true;
     renderBottom();
+    paintPane();
     try {
       const resp = await chrome.runtime.sendMessage({ type: 'inst-pull', instanceId: inst.id, origin, version });
       if (!resp?.started) throw new Error('not started');
     } catch {
       st.running = false;
       renderBottom();
-      dom.instStatus.textContent = 'Pull did not start. Reload the extension on chrome://extensions and try again.';
+      paintPane();
+      setStatus('Pull did not start. Reload the extension on chrome://extensions and try again.', { instanceId: inst.id });
     }
-  });
+  }
+  dom.instPull.addEventListener('click', () => pullFor(chosen()));
 
   // Pull status lives in storage (see lib/fieldsJob.js); an unseen result is shown once.
   async function renderStatus(status) {
     const { busy, text } = describeFieldsStatus(status);
     st.running = busy;
     renderBottom();
+    paintPane();
     if (busy) {
-      dom.instStatus.replaceChildren(el('span', { class: 'spinner' }), text);
+      setStatus(text, { busy: true, instanceId: status.instanceId });
       return;
     }
     if (!status || status.seen) return;
-    dom.instStatus.textContent = text;
+    setStatus(text, { instanceId: status.instanceId });
     if (status.state === 'done') conn.set(status.instanceId, true);
     if (status.state === 'failed' && status.reason === 'auth') conn.set(status.instanceId, false);
     renderBottom();
