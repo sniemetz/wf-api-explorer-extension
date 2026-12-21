@@ -64,3 +64,23 @@ test('dotInfo', () => {
   assert.deepEqual(dotInfo('checking'), { cls: 'dot checking', label: 'Checking' });
   assert.deepEqual(dotInfo(undefined), { cls: 'dot checking', label: 'Checking' });
 });
+
+import { createCheck } from '../extension/lib/connStatus.js';
+
+const deps = (o = {}) => ({
+  getVersion: () => 'v23.0', hasAccess: async () => true, probe: async () => ({ status: 200, count: 3 }), originOf: () => 'https://a.b.workfront.com', ...o,
+});
+
+test('createCheck: unknown version throws, so the cache does not keep a red', async () => {
+  const check = createCheck(deps({ getVersion: () => null }));
+  await assert.rejects(() => check(inst));
+  const cache = createStatusCache({ check });
+  assert.equal(await cache.get(inst), 'disconnected');
+  assert.equal(cache.peek('a.b'), null);
+});
+
+test('createCheck: no access gives false, probe 200 gives true, 401 gives false', async () => {
+  assert.equal(await createCheck(deps({ hasAccess: async () => false }))(inst), false);
+  assert.equal(await createCheck(deps())(inst), true);
+  assert.equal(await createCheck(deps({ probe: async () => ({ status: 401, count: null }) }))(inst), false);
+});

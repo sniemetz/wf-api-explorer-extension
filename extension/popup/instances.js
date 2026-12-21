@@ -3,8 +3,7 @@ import { el } from './render.js';
 import { createArmed } from './armed.js';
 import { makeInstance } from '../lib/instance.js';
 import { describeFieldsStatus, STATUS_KEY } from '../lib/fieldsJob.js';
-import { createStatusCache, dotInfo } from '../lib/connStatus.js';
-import { probeStatus, afterProbe } from '../lib/connectFlow.js';
+import { createStatusCache, createCheck, dotInfo } from '../lib/connStatus.js';
 
 const when = (ts) => (ts ? new Date(ts).toLocaleString() : 'no data');
 const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
@@ -13,15 +12,13 @@ const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
 export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local }) {
   const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false };
 
-  // Live probe, cached 60 s in popup memory (spec v2 sec 3). False when the version is unknown, access is missing or the probe is not 200.
-  async function check(inst) {
-    const version = getVersion();
-    if (!version) return false;
-    const origin = originOf(inst);
-    if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) return false;
-    const r = await chrome.runtime.sendMessage({ type: 'inst-probe', origin, version });
-    return afterProbe(probeStatus(r ?? { status: 0, count: null })) === 'authed';
-  }
+  // Live probe, cached 60 s in popup memory (spec v2 sec 3).
+  const check = createCheck({
+    getVersion,
+    originOf,
+    hasAccess: (origin) => chrome.permissions.contains({ origins: [`${origin}/*`] }),
+    probe: (origin, version) => chrome.runtime.sendMessage({ type: 'inst-probe', origin, version }),
+  });
   const conn = createStatusCache({ check });
 
   const dotAttrs = (id) => {
@@ -44,8 +41,8 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     st.selected = await instanceStore.getSelected();
     if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected ?? st.list[0]?.id ?? null;
     render();
-    const c = chosen();
-    if (c) ensure(c);
+    // Probe the selected and the viewed instance (the Instances view shows a dot for the viewed one).
+    for (const i of new Set([chosen(), viewed()])) if (i) ensure(i);
   }
 
   const viewed = () => st.list.find((i) => i.id === st.viewId);

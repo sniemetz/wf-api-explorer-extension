@@ -1,3 +1,5 @@
+import { probeStatus, afterProbe } from './connectFlow.js';
+
 export const TTL_MS = 60_000;
 
 // Connection status per instance. check(inst) -> Promise<boolean>. Held in popup memory only (spec v2 sec 3).
@@ -42,4 +44,17 @@ const DOTS = {
 
 export function dotInfo(state) {
   return { ...(DOTS[state] ?? { cls: 'dot checking', label: 'Checking' }) };
+}
+
+// Builds the probe used by the cache. Throws when the API version is unknown, so that state is never cached (spec v2 sec 3).
+// hasAccess(origin) -> Promise<boolean>; probe(origin, version) -> Promise<{ status, count }>.
+export function createCheck({ getVersion, hasAccess, probe, originOf }) {
+  return async (inst) => {
+    const version = getVersion();
+    if (!version) throw new Error('API version unknown');
+    const origin = originOf(inst);
+    if (!(await hasAccess(origin))) return false;
+    const r = await probe(origin, version);
+    return afterProbe(probeStatus(r ?? { status: 0, count: null })) === 'authed';
+  };
 }
