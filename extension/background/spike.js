@@ -57,8 +57,8 @@ export async function openLogin({ origin, version, screenW, screenH, overlap = 6
   const created = await chrome.windows.create({
     url: `${origin}/login`, type: 'popup', width, height, left, top, focused: true,
   });
-  await chrome.storage.local.set({ [KEY]: { windowId: created.id, tabId: created.tabs[0].id, origin, version } });
-  await log(`LOGIN window ${created.id} opened at left=${left} top=${top} ${width}x${height}`);
+  await chrome.storage.local.set({ [KEY]: { parentWindowId: win.id, windowId: created.id, tabId: created.tabs[0].id, origin, version } });
+  await log(`LOGIN parent window ${win.id} type=${win.type}; window ${created.id} opened at left=${left} top=${top} ${width}x${height}`);
 }
 
 async function onNav(d) {
@@ -81,6 +81,12 @@ async function onNav(d) {
     await log('AUTHED: closing login window');
     await chrome.storage.local.remove(KEY);
     await chrome.windows.remove(st.windowId).catch(() => {});
+    try {
+      await chrome.action.openPopup({ windowId: st.parentWindowId });
+      await log(`OPENPOPUP ok (window ${st.parentWindowId})`);
+    } catch (e) {
+      await log(`OPENPOPUP failed (window ${st.parentWindowId}): ${e.message}`);
+    }
   } else if (onAdobe && !st.retried) {
     const { [KEY]: cur } = await chrome.storage.local.get(KEY);
     const tab = await chrome.tabs.get(st.tabId).catch(() => null);
