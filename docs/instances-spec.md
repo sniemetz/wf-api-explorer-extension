@@ -68,7 +68,7 @@ The retry navigation was never needed in the spike. Remove it in the production 
 
 ## 5. Data and storage
 
-- Instance record: `{ id, domain, env, label?, fieldsFetchedAt, fieldsVersion }`.
+- Instance record: `{ id, domain, env, fieldsFetchedAt, fieldsVersion }`.
 - Field cache: see section 9. Separate from the metadata cache keys.
 - No credentials, tokens or cookies are stored.
 - Instance list lives in `chrome.storage.local`.
@@ -94,14 +94,21 @@ Request (one page; version = the extension default, highest probed version):
 ```
 GET {origin}/attask/api/{version}/category/search
   ?fields=name,catObjCode,objTypes,
-    categoryParameters:customExpression,
-    categoryParameters:parameter:ID,name,label,displayType,dataType,isActive,lastUpdateDate,
-    categoryParameters:parameter:parameterOptions:label,value,
-    categoryParameters:parameter:fieldDefinition:*
+categoryParameters:customExpression,
+categoryParameters:parameter:name,
+categoryParameters:parameter:ID,
+categoryParameters:parameter:displayType,
+categoryParameters:parameter:dataType,
+categoryParameters:parameter:isActive,
+categoryParameters:parameter:label,
+categoryParameters:parameter:lastUpdateDate,
+categoryParameters:parameter:parameterOptions:label,
+categoryParameters:parameter:parameterOptions:value,
+categoryParameters:parameter:fieldDefinition:*
   &$$FIRST={n}&$$LIMIT={page}
 ```
 
-(Write the field list in full with the `categoryParameters:parameter:` prefix on each parameter field, as in the working query.)
+(One line in the real request, comma separated, no spaces.)
 
 - Why forms: a field is discoverable only when it is on a form. The API enforces this.
 - Count first: `GET {origin}/attask/api/{version}/category/count`. Use it to drive paging and progress ("page 3 of 11"). Not yet tested.
