@@ -347,6 +347,8 @@ Notes:
 
 ## 9. Backlog
 
+- Instances (custom fields from a Workfront instance): see `docs/instances-spec.md`. Draft, branch `poll-instances`.
+
 ### 9.1 v2: context menu on selected text
 
 Status: dropped 2026-11-14 (user sees little value). Kept below for reference only.
