@@ -8,7 +8,7 @@ Decided:
 - Privacy policy: `docs/privacy.md` in the public GitHub repo; use its GitHub URL in the store form.
 - Publisher: personal account.
 - `unlimitedStorage`: removed in 1.0.1 (v22 data is about 0.8 MB). Added again for the Instances feature (2026-12-21): custom fields of one large instance need about 1.5 MB, several instances can pass the default 10 MB quota.
-- Instances (custom fields from the user's own Workfront instance): in scope from the version that follows 1.0.1. Auth is the browser's Workfront login session; the extension stores no credentials.
+- Instances (custom fields from the user's own Workfront instance): in scope from 1.1.0. Auth is the browser's Workfront login session; the extension stores no credentials.
 
 Open:
 - **DECIDE** Clearance from Workfront for a public listing that names Workfront (to ask).

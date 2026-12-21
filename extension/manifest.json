@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Workfront API Explorer",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Browse Workfront API object metadata (fields, references, collections, search, actions).",
   "permissions": ["storage", "unlimitedStorage", "alarms", "webNavigation"],
   "minimum_chrome_version": "127",
