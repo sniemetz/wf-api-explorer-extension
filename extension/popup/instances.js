@@ -9,7 +9,13 @@ const when = (ts) => (ts ? new Date(ts).toLocaleString() : 'no data');
 const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
 
 // deps: dom refs, instanceStore, fieldStore, getVersion() -> 'v23.0' | null, onChange() after the selection or the stored fields change.
-export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local }) {
+// incognito: instance requests use the normal profile's cookies, never the incognito session, so nothing about instances is shown (spec v2 sec 10).
+export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local, incognito = false }) {
+  if (incognito) {
+    dom.instancesBtn.hidden = true;
+    dom.bottomRow.hidden = true;
+    return { load: async () => {} };
+  }
   const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false, status: { text: '', busy: false, instanceId: null }, pane: null, probing: new Set() };
 
   // Live probe, cached 60 s in popup memory (spec v2 sec 3).

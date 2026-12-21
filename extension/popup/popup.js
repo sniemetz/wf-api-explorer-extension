@@ -86,8 +86,9 @@ const entriesFor = (key) => (key === 'fields'
   : tabEntries(state.detail, key));
 
 // Only the selected instance is held in memory; a change of instance replaces the record and drops the options.
+const incognito = chrome.extension.inIncognitoContext;
 async function loadRecord() {
-  const id = await instanceStore.getSelected();
+  const id = incognito ? null : await instanceStore.getSelected(); // no custom fields in incognito
   state.optionsMem = new Map();
   state.instanceId = id;
   state.record = id ? (await fieldStore.get(id)) ?? null : null;
@@ -281,7 +282,7 @@ async function onInstanceChange() {
   await loadRecord();
   if (state.detail) { renderTabsView(); renderItemsView(); }
 }
-const instances = initInstances({ dom, instanceStore, fieldStore, getVersion: () => state.apiVer, onChange: onInstanceChange });
+const instances = initInstances({ dom, instanceStore, fieldStore, getVersion: () => state.apiVer, onChange: onInstanceChange, incognito });
 
 let typedEarly = false; // user typed before the saved view was restored
 dom.objSearch.addEventListener('input', () => { typedEarly = true; });

@@ -103,6 +103,15 @@ Status: approved, 2026-12-21. Branch `poll-instances`. Builds on `docs/instances
 - `test/manifest.test.js`: check that it expects 2.0.0.
 - Update `docs/spec.md` pointer, `docs/privacy.md` (no change expected: no new permission), release notes.
 
-## 10. Open items
+## 10. Incognito (added 2026-12-21, user decision A2)
+
+- Reason: the worker and all extension pages send requests with the normal profile's cookies. An incognito login cannot serve the extension, so an incognito popup would show the normal profile's status and could log the wrong account in. (Test on 2026-12-21: an incognito popup's `fetch` to an instance used the normal profile's session.)
+- In an incognito popup (`chrome.extension.inIncognitoContext`):
+  - The **Instances** button and the bottom row are hidden.
+  - The Fields tab shows built-in fields only, as in 1.x. Stored custom fields are not merged.
+  - No probe, connect or pull runs.
+- Chrome profiles are the way to use a second login (own cookies, own storage). Out of scope: `incognito: "split"` (empty storage every incognito session).
+
+## 11. Open items
 
 - None.
