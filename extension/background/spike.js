@@ -84,6 +84,7 @@ async function onNav(d) {
     await chrome.storage.local.remove(KEY);
     await chrome.windows.remove(st.windowId).catch(() => {});
     try {
+      await chrome.windows.update(st.parentWindowId, { focused: true });
       await chrome.action.openPopup({ windowId: st.parentWindowId });
       await log(`OPENPOPUP ok (window ${st.parentWindowId})`);
       if (st.closeHostAfter) {
