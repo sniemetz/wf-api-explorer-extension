@@ -3,12 +3,13 @@
   "name": "Workfront API Explorer",
   "version": "1.0.1",
   "description": "Browse Workfront API object metadata (fields, references, collections, search, actions).",
-  "permissions": ["storage", "alarms", "webNavigation"],
+  "permissions": ["storage", "alarms", "webNavigation", "sidePanel"],
   "optional_host_permissions": ["https://*.workfront.com/*"],
   "host_permissions": [
     "https://api-cl01.my.workfront.com/*",
     "https://developersupport.workfront.com/*"
   ],
+  "side_panel": { "default_path": "popup/popup.html" },
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
