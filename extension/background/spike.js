@@ -72,8 +72,9 @@ async function onNav(d) {
   const onAdobe = u.origin === ADOBE;
   if (!onInstance && !onAdobe) return;
   // Page-driven history events must not drive unlimited probes: dedupe by URL, cap per attempt.
-  if (st.lastProbeUrl === d.url || (st.probes ?? 0) >= MAX_PROBES) return;
-  st.lastProbeUrl = d.url;
+  const key = redact(d.url); // never store the raw URL
+  if (st.lastProbeUrl === key || (st.probes ?? 0) >= MAX_PROBES) return;
+  st.lastProbeUrl = key;
   st.probes = (st.probes ?? 0) + 1;
   await chrome.storage.local.set({ [KEY]: st });
   if (await check(st)) {
@@ -90,11 +91,13 @@ async function onNav(d) {
   }
 }
 
-chrome.webNavigation.onCompleted.addListener((d) => { onNav(d).catch(console.error); });
+// One chain: events are handled in order, so state read-modify-write cannot interleave.
+let chain = Promise.resolve();
+const enqueue = (d) => { chain = chain.then(() => onNav(d)).catch(console.error); };
+chrome.webNavigation.onCompleted.addListener(enqueue);
 // experience.adobe.com is a SPA: the instance shows up in the hash after load.
-const onSpa = (d) => { onNav(d).catch(console.error); };
-chrome.webNavigation.onReferenceFragmentUpdated.addListener(onSpa);
-chrome.webNavigation.onHistoryStateUpdated.addListener(onSpa);
+chrome.webNavigation.onReferenceFragmentUpdated.addListener(enqueue);
+chrome.webNavigation.onHistoryStateUpdated.addListener(enqueue);
 chrome.webNavigation.onBeforeNavigate.addListener(async (d) => {
   if (d.frameId !== 0) return;
   const { [KEY]: st } = await chrome.storage.local.get(KEY);
