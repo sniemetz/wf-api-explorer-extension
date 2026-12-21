@@ -1,5 +1,4 @@
 // SPIKE (branch poll-instances): SSO login window + auth probe. Throwaway code.
-import { isValidVersion } from '../lib/versions.js';
 
 const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
 // Log origin + path + query KEYS only; values can hold tokens or state.
@@ -10,7 +9,8 @@ const redact = (raw) => {
     return `${u.origin}${u.pathname}${keys.length ? ` ?[${keys.join(',')}]` : ''}${u.hash ? ' #[hash]' : ''}`;
   } catch { return '(unparsable url)'; }
 };
-const valid = (m) => ORIGIN_RE.test(m?.origin) && isValidVersion(m?.version);
+const VER_RE = /^v\d+\.\d+$/; // spike form 'v23.0' (no leading slash)
+const valid = (m) => ORIGIN_RE.test(m?.origin) && VER_RE.test(m?.version);
 const KEY = 'spikeState';
 const LOG = 'spikeLog';
 
@@ -84,7 +84,12 @@ chrome.windows.onRemoved.addListener(async (id) => {
 export function handleSpikeMessage(msg, sender, sendResponse) {
   if (!String(msg?.type).startsWith('spike-')) return false;
   const own = sender?.id === chrome.runtime.id && !sender.tab && sender.url?.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-  if (!own || !valid(msg)) { sendResponse({ ok: false, error: 'rejected' }); return false; }
+  if (!own || !valid(msg)) {
+    log(`REJECTED own=${own} origin=${msg?.origin} version=${msg?.version}`);
+    sendResponse({ ok: false, error: 'rejected' });
+    return false;
+  }
+  log(`MSG ${msg.type}`);
   if (msg?.type === 'spike-check') {
     check(msg).then((ok) => sendResponse({ ok })).catch((e) => { log(`CHECK ERROR ${e.message}`); sendResponse({ ok: false }); });
     return true;
