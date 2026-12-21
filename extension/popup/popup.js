@@ -30,7 +30,7 @@ const dom = {
   hint: $('hint'), detail: $('detail'), refresh: $('refresh'),
   detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), items: $('items'),
   instancesBtn: $('instancesBtn'), mainView: $('mainView'), instancesView: $('instancesView'), bottomRow: $('bottomRow'),
-  instSelect: $('instSelect'), instFetched: $('instFetched'), instPull: $('instPull'), instStatus: $('instStatus'),
+  instSelect: $('instSelect'), instDot: $('instDot'), instFetched: $('instFetched'), instPull: $('instPull'), instStatus: $('instStatus'),
   instList: $('instList'), instNew: $('instNew'), instDelete: $('instDelete'), instBack: $('instBack'), instRight: $('instRight'),
 };
 

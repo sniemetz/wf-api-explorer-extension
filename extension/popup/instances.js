@@ -3,6 +3,8 @@ import { el } from './render.js';
 import { createArmed } from './armed.js';
 import { makeInstance } from '../lib/instance.js';
 import { describeFieldsStatus, STATUS_KEY } from '../lib/fieldsJob.js';
+import { createStatusCache, dotInfo } from '../lib/connStatus.js';
+import { probeStatus, afterProbe } from '../lib/connectFlow.js';
 
 const when = (ts) => (ts ? new Date(ts).toLocaleString() : 'no data');
 const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
@@ -10,6 +12,29 @@ const originOf = (inst) => makeInstance(inst.domain, inst.env).origin;
 // deps: dom refs, instanceStore, fieldStore, getVersion() -> 'v23.0' | null, onChange() after the selection or the stored fields change.
 export function initInstances({ dom, instanceStore, fieldStore, getVersion, onChange, storage = chrome.storage.local }) {
   const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false };
+
+  // Live probe, cached 60 s in popup memory (spec v2 sec 3). False when the version is unknown, access is missing or the probe is not 200.
+  async function check(inst) {
+    const version = getVersion();
+    if (!version) return false;
+    const origin = originOf(inst);
+    if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) return false;
+    const r = await chrome.runtime.sendMessage({ type: 'inst-probe', origin, version });
+    return afterProbe(probeStatus(r ?? { status: 0, count: null })) === 'authed';
+  }
+  const conn = createStatusCache({ check });
+
+  const dotAttrs = (id) => {
+    const { cls, label } = dotInfo(conn.peek(id) ?? 'checking');
+    return { class: cls, title: label, 'aria-label': label, role: 'img' };
+  };
+  // Probe one instance, then redraw the dots that show it.
+  function ensure(inst) {
+    conn.get(inst).then(() => {
+      if (inst.id === st.selected) renderBottom();
+      if (inst.id === st.viewId && !st.form) renderView();
+    });
+  }
 
   const disarmed = () => renderView();
   const armed = createArmed(3000, setTimeout, clearTimeout, disarmed);
@@ -19,6 +44,8 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     st.selected = await instanceStore.getSelected();
     if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected ?? st.list[0]?.id ?? null;
     render();
+    const c = chosen();
+    if (c) ensure(c);
   }
 
   const viewed = () => st.list.find((i) => i.id === st.viewId);
@@ -38,12 +65,19 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     const c = chosen();
     dom.instFetched.textContent = c ? `Last pull: ${when(c.fieldsFetchedAt)}` : '';
     dom.instPull.disabled = st.running || !c;
+    dom.instDot.hidden = !c;
+    if (c) {
+      const a = dotAttrs(c.id);
+      dom.instDot.className = a.class;
+      dom.instDot.title = a.title;
+      dom.instDot.setAttribute('aria-label', a['aria-label']);
+    }
   }
 
   function renderView() {
     dom.instList.replaceChildren(...st.list.map((i) => el('div', {
       class: 'row', role: 'option', 'aria-selected': String(i.id === st.viewId),
-    }, el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); } }))));
+    }, el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); ensure(i); } }))));
     if (!st.list.length) dom.instList.append(el('div', { class: 'msg', text: 'No instances yet' }));
     dom.instDelete.disabled = !viewed();
     dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'Delete';
@@ -66,7 +100,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
         el('dt', { text: 'Last pull' }), el('dd', { text: when(inst.fieldsFetchedAt) }),
         el('dt', { text: 'Custom fields' }), el('dd', { text: record ? String(Object.keys(record.fields).length) : '-' }),
         el('dt', { text: 'API version' }), el('dd', { text: inst.fieldsVersion ?? '-' })),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', text: 'Reconnect', onClick: () => connect(inst) })),
+      el('div', { class: 'form-actions' }, el('span', dotAttrs(inst.id)), el('button', { type: 'button', text: 'Reconnect', onClick: () => connect(inst) })),
       el('div', { class: 'hint', text: 'Reconnect opens the login window again.' }),
     );
   }
@@ -130,6 +164,7 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     dom.instancesView.hidden = false;
     st.form = null;
     render();
+    if (viewed()) ensure(viewed());
   });
   dom.instBack.addEventListener('click', () => {
     armed.disarm();
@@ -144,6 +179,7 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     await instanceStore.setSelected(st.selected);
     renderBottom();
     onChange();
+    if (chosen()) ensure(chosen());
   });
 
   dom.instPull.addEventListener('click', async () => {
@@ -151,10 +187,8 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     const version = getVersion();
     if (!inst || !version) return;
     const origin = originOf(inst);
-    if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) {
-      dom.instStatus.textContent = 'No access to this instance. Use Reconnect in the Instances view.';
-      return;
-    }
+    // Not connected: connect first, the worker pulls when the connect succeeds. The popup closes here.
+    if ((await conn.get(inst)) !== 'connected') { await connect(inst, { pull: true, instanceId: inst.id }); return; }
     dom.instStatus.textContent = '';
     st.running = true;
     renderBottom();
@@ -179,6 +213,9 @@ async function connect(inst, { pull = false, instanceId } = {}) {
     }
     if (!status || status.seen) return;
     dom.instStatus.textContent = text;
+    if (status.state === 'done') conn.set(status.instanceId, true);
+    if (status.state === 'failed' && status.reason === 'auth') conn.set(status.instanceId, false);
+    renderBottom();
     await storage.set({ [STATUS_KEY]: { ...status, seen: true } });
     if (status.state === 'done') onChange();
   }

@@ -104,3 +104,8 @@ main[hidden], #bottomRow[hidden] { display: none; }
 .forms button.copy { font-size: 12px; color: var(--fg); text-align: left; }
 .item .attrs button.copy { max-width: none; text-align: left; overflow-wrap: normal; white-space: nowrap; }
 .item .attrs .forms button.copy { white-space: normal; overflow-wrap: anywhere; }
+
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin: 0 4px; background: #8a8f98; }
+.dot.connected { background: #2e9e4f; }
+.dot.disconnected { background: #d03b3b; }
+.dot[hidden] { display: none; }
