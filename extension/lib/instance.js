@@ -1,0 +1,18 @@
+export const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
+export const VERSION_RE = /^v\d+\.\d+$/;
+
+const norm = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+
+export function makeInstance(domain, env) {
+  const d = norm(domain);
+  const e = norm(env);
+  const origin = `https://${d}.${e}.workfront.com`;
+  if (!ORIGIN_RE.test(origin) || d.includes('.') || e.includes('.')) return null;
+  return { id: `${d}.${e}`, domain: d, env: e, origin };
+}
+
+export function probeUrl(origin, version) {
+  if (!ORIGIN_RE.test(origin)) throw new Error('invalid origin');
+  if (!VERSION_RE.test(version)) throw new Error('invalid version');
+  return `${origin}/attask/api/${version}/param/count?isActive=true`;
+}
