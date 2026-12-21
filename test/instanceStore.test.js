@@ -86,3 +86,33 @@ test('patch merges fields into one record only', async () => {
   assert.equal(a.domain, 'acme');
   assert.equal(b.fieldsFetchedAt, null);
 });
+
+test('add does not select the instance (None is the fallback)', async () => {
+  const s = createInstanceStore(fakeStorage());
+  await s.add(A);
+  assert.equal(await s.getSelected(), null);
+});
+
+test('removing the selected instance falls back to None', async () => {
+  const s = createInstanceStore(fakeStorage());
+  await s.add(A); await s.add(B);
+  await s.setSelected(A.id);
+  await s.remove(A.id);
+  assert.equal(await s.getSelected(), null);
+});
+
+test('removing another instance keeps the selection', async () => {
+  const s = createInstanceStore(fakeStorage());
+  await s.add(A); await s.add(B);
+  await s.setSelected(A.id);
+  await s.remove(B.id);
+  assert.equal(await s.getSelected(), A.id);
+});
+
+test('setSelected(null) selects None', async () => {
+  const s = createInstanceStore(fakeStorage());
+  await s.add(A);
+  await s.setSelected(A.id);
+  await s.setSelected(null);
+  assert.equal(await s.getSelected(), null);
+});

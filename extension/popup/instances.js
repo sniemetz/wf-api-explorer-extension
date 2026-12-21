@@ -1,4 +1,4 @@
-// Instances view (list, NEW, DELETE, data) and the bottom row (instance dropdown, last pull, Get custom fields).
+// Instances view (list, New, Delete, data) and the bottom row (instance dropdown, last pull, Get custom fields).
 import { el } from './render.js';
 import { createArmed } from './armed.js';
 import { makeInstance } from '../lib/instance.js';
@@ -17,11 +17,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   async function load() {
     st.list = await instanceStore.list();
     st.selected = await instanceStore.getSelected();
-    if (!st.selected && st.list.length) {
-      st.selected = st.list[0].id;
-      await instanceStore.setSelected(st.selected);
-    }
-    if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected;
+    if (!st.list.some((i) => i.id === st.viewId)) st.viewId = st.selected ?? st.list[0]?.id ?? null;
     render();
   }
 
@@ -37,8 +33,8 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   function renderBottom() {
     const inView = !dom.instancesView.hidden;
     dom.bottomRow.hidden = inView || !st.list.length;
-    dom.instSelect.replaceChildren(...st.list.map((i) => el('option', { value: i.id, text: i.id })));
-    if (st.selected) dom.instSelect.value = st.selected;
+    dom.instSelect.replaceChildren(el('option', { value: '', text: 'None' }), ...st.list.map((i) => el('option', { value: i.id, text: i.id })));
+    dom.instSelect.value = st.selected ?? '';
     const c = chosen();
     dom.instFetched.textContent = c ? `Last pull: ${when(c.fieldsFetchedAt)}` : '';
     dom.instPull.disabled = st.running || !c;
@@ -50,7 +46,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     }, el('button', { type: 'button', class: 'pick', text: i.id, onClick: () => { armed.disarm(); st.viewId = i.id; st.form = null; renderView(); } }))));
     if (!st.list.length) dom.instList.append(el('div', { class: 'msg', text: 'No instances yet' }));
     dom.instDelete.disabled = !viewed();
-    dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'DELETE';
+    dom.instDelete.textContent = armed.state === 'armed' ? 'Really?' : 'Delete';
     renderRight();
   }
 
@@ -58,7 +54,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     if (st.form) return renderForm();
     const inst = viewed();
     if (!inst) {
-      dom.instRight.replaceChildren(el('div', { class: 'hint', text: 'Select an instance, or click NEW.' }));
+      dom.instRight.replaceChildren(el('div', { class: 'hint', text: 'Select an instance, or click New.' }));
       return;
     }
     const record = await fieldStore.get(inst.id);
@@ -81,11 +77,16 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     // Keep what the user typed when a storage change redraws the pane.
     domain.addEventListener('input', () => { st.form.domain = domain.value; });
     env.addEventListener('input', () => { st.form.env = env.value; });
-    const go = () => {
+    // Save only stores the instance: no permission prompt and no login. Use Reconnect or Get custom fields to connect.
+    const go = async () => {
       st.form = { domain: domain.value, env: env.value };
       const inst = makeInstance(domain.value, env.value);
       if (!inst) { st.formError = 'Enter a domain and an environment, for example acme and sb02.'; renderForm(); return; }
-      connect(inst, true);
+      if ((await instanceStore.add(inst)) === 'exists') { st.formError = 'This instance already exists.'; renderForm(); return; }
+      st.viewId = inst.id;
+      st.form = null;
+      st.formError = '';
+      await load();
     };
     dom.instRight.replaceChildren(
       el('div', { class: 'form' },
@@ -94,26 +95,23 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
       el('div', { class: 'hint', text: 'The instance is https://{domain}.{env}.workfront.com' }),
       ...(st.formError ? [el('div', { class: 'err', role: 'alert', text: st.formError })] : []),
       el('div', { class: 'form-actions' },
-        el('button', { type: 'button', text: 'Connect', onClick: go }),
+        el('button', { type: 'button', text: 'Save', onClick: go }),
         el('button', { type: 'button', text: 'Cancel', onClick: () => { st.form = null; st.formError = ''; renderView(); } })),
     );
     domain.focus();
   }
 
   // The permission prompt and the login close the toolbar popup, so the work runs in a window the worker opens.
-  async function connect(inst, isNew = false) {
+  // pull: start the field pull when the connect succeeds (the worker does it, the popup is gone by then).
+async function connect(inst, { pull = false, instanceId } = {}) {
     const version = getVersion();
     if (!version) {
       st.formError = 'No API version is known yet. Open the explorer once with a network connection.';
       if (st.form) renderForm(); else dom.instRight.append(el('div', { class: 'err', role: 'alert', text: st.formError }));
       return;
     }
-    if (isNew) {
-      await instanceStore.add(inst);
-      if (!(await instanceStore.getSelected())) await instanceStore.setSelected(inst.id);
-    }
     const origin = inst.origin ?? originOf(inst);
-    await chrome.runtime.sendMessage({ type: 'inst-connect-open', origin, version }).catch(() => {});
+    await chrome.runtime.sendMessage({ type: 'inst-connect-open', origin, version, ...(pull ? { pull: true, instanceId } : {}) }).catch(() => {});
     window.close();
   }
 
@@ -142,7 +140,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   dom.instNew.addEventListener('click', () => { armed.disarm(); st.form = { domain: '', env: '' }; st.formError = ''; renderView(); });
   dom.instDelete.addEventListener('click', () => { if (armed.press() === 'confirmed') deleteViewed(); else renderView(); });
   dom.instSelect.addEventListener('change', async () => {
-    st.selected = dom.instSelect.value;
+    st.selected = dom.instSelect.value || null;
     await instanceStore.setSelected(st.selected);
     renderBottom();
     onChange();
