@@ -2,11 +2,13 @@
 
 const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
 // Log origin + path + query KEYS only; values can hold tokens or state.
+// Hash only for experience.adobe.com (instance lives there); path part only, query values dropped.
+const hashPath = (u) => (u.hostname === 'experience.adobe.com' ? u.hash.slice(0, 160).split('?')[0] : 'hash');
 const redact = (raw) => {
   try {
     const u = new URL(raw);
     const keys = [...new Set(u.searchParams.keys())];
-    return `${u.origin}${u.pathname}${keys.length ? ` ?[${keys.join(',')}]` : ''}${u.hash ? ' #[hash]' : ''}`;
+    return `${u.origin}${u.pathname}${keys.length ? ` ?[${keys.join(',')}]` : ''}${u.hash ? ` #[${hashPath(u)}]` : ''}`;
   } catch { return '(unparsable url)'; }
 };
 const VER_RE = /^v\d+\.\d+$/; // spike form 'v23.0' (no leading slash)
@@ -58,12 +60,17 @@ async function onNav(d) {
   if (!st || d.tabId !== st.tabId) return;
   await log(`NAV ${redact(d.url)}`);
   const u = new URL(d.url);
-  if (u.origin === st.origin && !u.pathname.startsWith('/login')) {
-    if (await check(st)) {
-      await log('AUTHED: closing login window');
-      await chrome.storage.local.remove(KEY);
-      await chrome.windows.remove(st.windowId).catch(() => {});
-    }
+  const onInstance = u.origin === st.origin && !u.pathname.startsWith('/login');
+  const onAdobe = u.hostname === 'experience.adobe.com';
+  if (!onInstance && !onAdobe) return;
+  if (await check(st)) {
+    await log('AUTHED: closing login window');
+    await chrome.storage.local.remove(KEY);
+    await chrome.windows.remove(st.windowId).catch(() => {});
+  } else if (onAdobe && !st.retried) {
+    await chrome.storage.local.set({ [KEY]: { ...st, retried: true } });
+    await log(`RETRY: landed on Adobe, still 401; navigating to ${st.origin}/login`);
+    await chrome.tabs.update(st.tabId, { url: `${st.origin}/login` });
   }
 }
 
