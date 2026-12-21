@@ -100,3 +100,12 @@ test('fetchOptions rejects with AuthError on 401', async () => {
   const api = createInstanceApi(async () => res(401));
   await assert.rejects(api.fetchOptions(O, V, 'P1'), AuthError);
 });
+
+test('a response body over maxBodyChars is rejected with ApiError', async () => {
+  const body = JSON.stringify({ data: [{ name: 'F1' }] });
+  const small = createInstanceApi(async () => res(200, body), { maxBodyChars: body.length });
+  assert.deepEqual(await small.fetchFormsPage(O, V, 0), [{ name: 'F1' }]);
+  const tight = createInstanceApi(async () => res(200, body), { maxBodyChars: body.length - 1 });
+  await assert.rejects(tight.fetchFormsPage(O, V, 0), (e) => e instanceof ApiError && /too large/i.test(e.message));
+  await assert.rejects(tight.fetchOptions(O, V, 'P1'), (e) => e instanceof ApiError && /too large/i.test(e.message));
+});

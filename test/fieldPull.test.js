@@ -81,3 +81,10 @@ test('a page larger than the limit is rejected', async () => {
   const api = { async fetchFormsPage(o, v, first) { return forms(first, 101); } };
   await assert.rejects(pullFields({ api, origin: O, version: V }), (e) => e instanceof ApiError);
 });
+
+test('more distinct fields than maxFields rejects with an ApiError', async () => {
+  const api = fakeApi([3]);
+  await assert.rejects(pullFields({ api, origin: O, version: V, maxFields: 2 }), (e) => e instanceof ApiError && /too many fields/i.test(e.message));
+  const ok = fakeApi([3]);
+  assert.equal(Object.keys((await pullFields({ api: ok, origin: O, version: V, maxFields: 3 })).fields).length, 3);
+});

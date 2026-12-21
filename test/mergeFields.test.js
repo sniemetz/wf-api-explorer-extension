@@ -58,3 +58,14 @@ test('filterItems finds a custom field by label and by name', () => {
   assert.deepEqual(filterItems(merged, 'release').map(([n]) => n), ['DE:wfCode']);
   assert.deepEqual(filterItems(merged, 'wfcode').map(([n]) => n), ['DE:wfCode']);
 });
+
+test('an object code named like a prototype member returns built-in only', () => {
+  const r = record({ P1: F('P1', 'budget', 'Budget') }, { PROJ: ['P1'] });
+  assert.equal(mergeFields(builtIn(), r, '__proto__').length, 3);
+  assert.equal(mergeFields(builtIn(), r, 'constructor').length, 3);
+});
+
+test('an ID in byObject that is only a prototype member of fields is skipped', () => {
+  const r = record({}, { PROJ: ['constructor', 'toString'] });
+  assert.equal(mergeFields(builtIn(), r, 'PROJ').length, 3);
+});

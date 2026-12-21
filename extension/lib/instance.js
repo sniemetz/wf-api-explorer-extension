@@ -1,5 +1,8 @@
 export const ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workfront\.com$/;
 export const VERSION_RE = /^v\d+\.\d+$/;
+// Workfront IDs are alphanumeric. Remote data must not name a key like `constructor` unchecked: callers read with Object.hasOwn.
+export const PARAM_ID_RE = /^[A-Za-z0-9]{1,64}$/;
+export const OBJ_TYPE_RE = /^[A-Za-z0-9_]{1,32}$/;
 
 const norm = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 

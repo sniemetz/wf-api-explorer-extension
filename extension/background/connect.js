@@ -1,12 +1,11 @@
 // Worker side of the instance connect flow: connect window, login window, login tracking.
-import { ORIGIN_RE, VERSION_RE } from '../lib/instance.js';
+import { ORIGIN_RE, VERSION_RE, PARAM_ID_RE } from '../lib/instance.js';
 import { decideNav, afterProbe, probeStatus, MAX_PROBES } from '../lib/connectFlow.js';
 
 const LOGIN = 'loginState';
 const STATUS = 'connectStatus'; // read by connect/connect.js
 const CONNECT_WIN = 'connectWin';
 const INST_ID_RE = /^[a-z0-9-]+\.[a-z0-9-]+$/;
-const PARAM_ID_RE = /^[A-Za-z0-9]{1,64}$/;
 const TYPES = ['inst-connect-open', 'inst-probe', 'inst-login', 'inst-pull', 'inst-options'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -63,3 +63,36 @@ test('IDs per object are sorted by field name, case-insensitive', () => {
 test('empty input gives empty result', () => {
   assert.deepEqual(normalizeForms([]), { fields: {}, byObject: {} });
 });
+
+test('an ID that is not alphanumeric is skipped', () => {
+  for (const ID of ['__proto__', 'a b', '', 'x'.repeat(65), 5, null]) {
+    assert.deepEqual(normalizeForms([form('F1', ['PROJ'], [cp(param({ ID }))])]), { fields: {}, byObject: {} }, String(ID));
+  }
+});
+
+test('IDs named like Object.prototype members are ordinary fields', () => {
+  const { fields, byObject } = normalizeForms([form('F1', ['PROJ'], [
+    cp(param({ ID: 'constructor', name: 'a' })), cp(param({ ID: 'toString', name: 'b' })),
+  ])]);
+  assert.ok(Object.hasOwn(fields, 'constructor'));
+  assert.ok(Object.hasOwn(fields, 'toString'));
+  assert.equal(fields.constructor.forms.length, 1);
+  assert.deepEqual(byObject.PROJ, ['constructor', 'toString']);
+});
+
+test('object types named like prototype members become own keys; bad types are skipped', () => {
+  const { byObject } = normalizeForms([
+    form('F1', ['__proto__', 'constructor'], [cp(param())]),
+    form('F2', ['bad name', 5, null], [cp(param({ ID: 'P2' }))]),
+  ]);
+  assert.ok(Object.hasOwn(byObject, '__proto__'));
+  assert.ok(Object.hasOwn(byObject, 'constructor'));
+  assert.deepEqual(Object.keys(byObject).sort(), ['__proto__', 'constructor']);
+  assert.equal(Object.getPrototypeOf(byObject), Object.prototype);
+});
+
+test('a field without a string name is skipped', () => {
+  for (const name of [undefined, null, 5, {}]) {
+    assert.deepEqual(normalizeForms([form('F1', ['PROJ'], [cp(param({ name }))])]), { fields: {}, byObject: {} }, String(name));
+  }
+});

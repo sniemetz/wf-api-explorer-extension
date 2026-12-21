@@ -34,8 +34,11 @@ export const categoryUrl = (origin, version, first, limit) =>
 export const optionsUrl = (origin, version, id) =>
   `${base(origin, version)}/param/${encodeURIComponent(id)}?fields=parameterOptions:label,parameterOptions:value`;
 
+// Largest page seen (100 forms with options) is 2.7 MB. A body above the cap is dropped before parsing.
+export const MAX_BODY_CHARS = 25_000_000;
+
 // fetchFn(url) must send the session cookie (credentials: 'include') and enforce a timeout.
-export function createInstanceApi(fetchFn) {
+export function createInstanceApi(fetchFn, { maxBodyChars = MAX_BODY_CHARS } = {}) {
   async function getData(url) {
     let res;
     try {
@@ -45,8 +48,15 @@ export function createInstanceApi(fetchFn) {
     }
     if (res.status === 401) throw new AuthError(url);
     if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status, url);
+    let text;
     try {
-      return JSON.parse(await res.text()).data;
+      text = await res.text();
+    } catch (err) {
+      throw new ApiError(`Network error: ${err.message}`, null, url);
+    }
+    if (text.length > maxBodyChars) throw new ApiError('Response too large', res.status, url);
+    try {
+      return JSON.parse(text).data;
     } catch {
       throw new ApiError('Unexpected response (not JSON)', res.status, url);
     }
