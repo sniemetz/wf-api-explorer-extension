@@ -45,7 +45,7 @@ export function describeCustomField(field) {
   return {
     id: field.id,
     typeText: field.dataType ? `${type} (${field.dataType})` : type,
-    forms: forms.map((f) => f.name),
+    forms: forms.map((f) => ({ id: f.id ?? null, name: f.name })),
     expressions: forms.filter((f) => f.expression).map((f) => ({ form: f.name, expression: f.expression })),
     definition: Object.entries(field.definition ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, asText(v)]),
     lastModified: parseWfDate(field.lastUpdate),

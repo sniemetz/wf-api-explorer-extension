@@ -93,7 +93,7 @@ Request (one page; version = the extension default, highest probed version):
 
 ```
 GET {origin}/attask/api/{version}/category/search
-  ?fields=name,catObjCode,objTypes,
+  ?fields=ID,name,catObjCode,objTypes,
 categoryParameters:customExpression,
 categoryParameters:parameter:name,
 categoryParameters:parameter:ID,
@@ -148,7 +148,7 @@ categoryParameters:parameter:fieldDefinition:*
   - Options (loaded on open): scrolling box with a fixed height (about 8 rows), option count in the heading. Largest seen: 259 options.
   - Expression per form: scrolling monospace box. Longest seen: 20,699 characters.
   - Lookup URL and JSON path (external lookups). `referenceField` (native fields).
-  - Forms (names, count).
+  - Forms: count in the heading, one bullet per form, each with an open icon (`↗`) that links to `https://{domain}.{env}.workfront.com/form-builder/{form ID}` in a new tab. No icon when the form ID is missing. Forms are told apart by ID (name only when there is no ID).
   - Last modified.
   - Parameter ID, small.
 - Display types seen (friendly names accepted 2026-12-21; keep them in one lookup table so a change is one edit):

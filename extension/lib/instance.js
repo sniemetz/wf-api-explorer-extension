@@ -24,3 +24,8 @@ export function probeUrl(origin, version) {
 export function toApiVersion(value) {
   return typeof value === 'string' && value.startsWith('/') && VERSION_RE.test(value.slice(1)) ? value.slice(1) : null;
 }
+
+// Link to a form (category) in the Workfront form builder. Null when the origin or the ID is not well formed.
+export function formBuilderUrl(origin, id) {
+  return ORIGIN_RE.test(origin ?? '') && PARAM_ID_RE.test(id ?? '') ? `${origin}/form-builder/${id}` : null;
+}

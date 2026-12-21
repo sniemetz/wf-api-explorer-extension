@@ -98,3 +98,6 @@ main[hidden], #bottomRow[hidden] { display: none; }
 .opt { padding: 1px 0; }
 .expr { margin: 0; max-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); padding: 4px 6px; font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .item .attrs .small { font-size: 10px; }
+.forms { margin: 0; padding-left: 16px; }
+.forms a.open { color: var(--accent); text-decoration: none; font-weight: bold; }
+.forms a.open:hover { text-decoration: underline; }

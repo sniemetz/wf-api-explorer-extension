@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeInstance, probeUrl, toApiVersion, ORIGIN_RE, VERSION_RE } from '../extension/lib/instance.js';
+import { makeInstance, probeUrl, toApiVersion, formBuilderUrl, ORIGIN_RE, VERSION_RE } from '../extension/lib/instance.js';
 
 test('makeInstance trims and lowercases', () => {
   assert.deepEqual(makeInstance(' Acme ', 'SB02'), {
@@ -51,4 +51,15 @@ test('toApiVersion drops the leading slash of the extension version value', () =
   assert.equal(toApiVersion('-unsupported'), null);
   assert.equal(toApiVersion('v23.0'), null);
   assert.equal(toApiVersion(undefined), null);
+});
+
+test('formBuilderUrl links to the form in Workfront', () => {
+  assert.equal(formBuilderUrl('https://a.b.workfront.com', 'abc123'), 'https://a.b.workfront.com/form-builder/abc123');
+});
+
+test('formBuilderUrl gives null for a bad origin or ID', () => {
+  assert.equal(formBuilderUrl('https://evil.com', 'abc123'), null);
+  assert.equal(formBuilderUrl('https://a.b.workfront.com', '../x'), null);
+  assert.equal(formBuilderUrl('https://a.b.workfront.com', null), null);
+  assert.equal(formBuilderUrl(undefined, 'abc123'), null);
 });

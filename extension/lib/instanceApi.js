@@ -10,7 +10,7 @@ export class AuthError extends ApiError {
 
 // Spec sec 7. `configurations` is always empty; options load lazily (see optionsUrl).
 const CATEGORY_FIELDS = [
-  'name', 'catObjCode', 'objTypes',
+  'ID', 'name', 'catObjCode', 'objTypes',
   'categoryParameters:customExpression',
   'categoryParameters:parameter:name',
   'categoryParameters:parameter:ID',

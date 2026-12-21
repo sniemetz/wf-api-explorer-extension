@@ -10,6 +10,7 @@ export function normalizeForms(forms) {
   for (const form of forms) {
     const types = (Array.isArray(form?.objTypes) ? form.objTypes : []).filter((t) => typeof t === 'string' && OBJ_TYPE_RE.test(t));
     if (!types.length) continue;
+    const formId = typeof form.ID === 'string' && PARAM_ID_RE.test(form.ID) ? form.ID : null;
     for (const cp of form.categoryParameters ?? []) {
       const p = cp?.parameter;
       if (typeof p?.ID !== 'string' || !PARAM_ID_RE.test(p.ID) || typeof p.name !== 'string' || p.isActive === false) continue;
@@ -21,7 +22,10 @@ export function normalizeForms(forms) {
         };
       }
       const f = fields[p.ID];
-      if (!f.forms.some((x) => x.name === form.name)) f.forms.push({ name: form.name, expression: cp.customExpression ?? null });
+      // A form is told apart by its ID; without one, by its name.
+      if (!f.forms.some((x) => (formId ? x.id === formId : x.id === null && x.name === form.name))) {
+        f.forms.push({ id: formId, name: form.name, expression: cp.customExpression ?? null });
+      }
       for (const t of types) {
         if (!objects.has(t)) objects.set(t, new Set());
         objects.get(t).add(p.ID);

@@ -11,7 +11,7 @@ test('categoryUrl has the paging parameters and the spec field list', () => {
   const u = categoryUrl(O, V, 0, 100);
   assert.ok(u.startsWith(`${O}/attask/api/${V}/category/search?fields=`));
   assert.ok(u.includes('$$FIRST=0&$$LIMIT=100'));
-  for (const f of ['name', 'catObjCode', 'objTypes', 'categoryParameters:customExpression',
+  for (const f of ['ID', 'name', 'catObjCode', 'objTypes', 'categoryParameters:customExpression',
     'categoryParameters:parameter:name', 'categoryParameters:parameter:ID', 'categoryParameters:parameter:displayType',
     'categoryParameters:parameter:dataType', 'categoryParameters:parameter:isActive', 'categoryParameters:parameter:label',
     'categoryParameters:parameter:lastUpdateDate', 'categoryParameters:parameter:fieldDefinition:*']) {

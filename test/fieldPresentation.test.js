@@ -37,14 +37,14 @@ const field = (over = {}) => ({
   id: 'P1', name: 'DE:x', label: 'X', displayType: 'SLCT', dataType: 'TEXT',
   definition: { url: 'https://x', jsonPath: '$.a', empty: null, blank: '', obj: { a: 1 } },
   lastUpdate: '2026-10-05T14:18:20:908+0200',
-  forms: [{ name: 'F1', expression: 'a+b' }, { name: 'F2', expression: null }],
+  forms: [{ id: 'f1id', name: 'F1', expression: 'a+b' }, { id: null, name: 'F2', expression: null }],
   ...over,
 });
 
 test('describeCustomField gives type text, forms, expressions, definition, date and id', () => {
   const d = describeCustomField(field());
   assert.equal(d.typeText, 'Dropdown (TEXT)');
-  assert.deepEqual(d.forms, ['F1', 'F2']);
+  assert.deepEqual(d.forms, [{ id: 'f1id', name: 'F1' }, { id: null, name: 'F2' }]);
   assert.deepEqual(d.expressions, [{ form: 'F1', expression: 'a+b' }]);
   assert.deepEqual(d.definition, [['url', 'https://x'], ['jsonPath', '$.a'], ['obj', '{"a":1}']]);
   assert.equal(d.lastModified.toISOString(), '2026-10-05T12:18:20.908Z');

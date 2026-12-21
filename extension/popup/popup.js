@@ -10,7 +10,7 @@ import { TABS, tabEntries, visibleAttrs, searchPlaceholder } from '../lib/detail
 import { STATUS_KEY, describeStatus } from '../lib/refreshJob.js';
 import { createFieldStore } from '../lib/fieldStore.js';
 import { createInstanceStore } from '../lib/instanceStore.js';
-import { toApiVersion, makeInstance } from '../lib/instance.js';
+import { toApiVersion, makeInstance, formBuilderUrl } from '../lib/instance.js';
 import { mergeFields } from '../lib/mergeFields.js';
 import { describeCustomField } from '../lib/fieldPresentation.js';
 import { renderCustomDetail } from './customDetail.js';
@@ -35,7 +35,7 @@ const dom = {
 };
 
 const state = {
-  ver: null, apiVer: null, record: null, instanceId: null, optionsMem: new Map(), objects: [], selected: null, listToken: 0,
+  ver: null, apiVer: null, record: null, instanceId: null, instanceOrigin: null, optionsMem: new Map(), objects: [], selected: null, listToken: 0,
   detailToken: 0, detail: null, tab: 'fields', expanded: new Set(),
 };
 
@@ -91,6 +91,8 @@ async function loadRecord() {
   state.optionsMem = new Map();
   state.instanceId = id;
   state.record = id ? (await fieldStore.get(id)) ?? null : null;
+  const inst = id ? (await instanceStore.list()).find((i) => i.id === id) : null;
+  state.instanceOrigin = inst ? makeInstance(inst.domain, inst.env)?.origin ?? null : null;
 }
 
 // Options load when a custom row is opened: from the stored cache, else through the worker (host access is granted there).
@@ -132,7 +134,7 @@ function customDetail(attrs) {
   return renderCustomDetail(describeCustomField(field), state.optionsMem.get(field.id), () => {
     state.optionsMem.delete(field.id);
     renderItemsView();
-  });
+  }, (formId) => formBuilderUrl(state.instanceOrigin, formId));
 }
 
 function renderItemsView() {
