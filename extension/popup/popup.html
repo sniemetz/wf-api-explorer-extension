@@ -25,7 +25,10 @@
     <div id="detail" hidden>
       <div id="detailHead"></div>
       <div id="tabs" role="tablist"></div>
-      <input id="tabSearch" type="search" placeholder="Search tabbed section" aria-label="Search tabbed section" autocomplete="off">
+      <div id="searchRow">
+        <label id="customOnlyLabel" hidden><span class="badge">custom</span> only <input id="customOnly" type="checkbox"></label>
+        <input id="tabSearch" type="search" placeholder="Search tabbed section" aria-label="Search tabbed section" autocomplete="off">
+      </div>
       <div id="items"></div>
     </div>
   </section>

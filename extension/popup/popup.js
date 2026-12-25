@@ -29,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   version: $('version'), note: $('note'), objSearch: $('objSearch'), objList: $('objList'),
   hint: $('hint'), detail: $('detail'), refresh: $('refresh'),
-  detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), items: $('items'),
+  detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), customOnly: $('customOnly'), customOnlyLabel: $('customOnlyLabel'), items: $('items'),
   instancesBtn: $('instancesBtn'), mainView: $('mainView'), instancesView: $('instancesView'), bottomRow: $('bottomRow'),
   instSelect: $('instSelect'), instDot: $('instDot'), instFetched: $('instFetched'), instPull: $('instPull'), instStatus: $('instStatus'),
   instList: $('instList'), instNew: $('instNew'), instDelete: $('instDelete'), instBack: $('instBack'), instRight: $('instRight'),
@@ -52,7 +52,7 @@ function objectsFrom(entry) {
 function saveView() {
   chrome.storage.local.set({ view: {
     ver: state.ver, objCode: state.selected?.objCode ?? null, tab: state.tab,
-    objSearch: dom.objSearch.value, tabSearch: dom.tabSearch.value,
+    objSearch: dom.objSearch.value, tabSearch: dom.tabSearch.value, customOnly: dom.customOnly.checked,
     expanded: [...state.expanded], objScroll: dom.objList.scrollTop, itemsScroll: dom.items.scrollTop,
   } }).catch(() => {});
 }
@@ -142,7 +142,11 @@ function customDetail(attrs) {
 
 function renderItemsView() {
   if (!state.detail) return;
-  const entries = entriesFor(state.tab);
+  let entries = entriesFor(state.tab);
+  // The checkbox shows on the Fields tab when the object has custom fields; a hidden box never filters.
+  const hasCustom = state.tab === 'fields' && entries.some(([, a]) => a?.custom);
+  dom.customOnlyLabel.hidden = !hasCustom;
+  if (hasCustom && dom.customOnly.checked) entries = entries.filter(([, a]) => a?.custom);
   if (!entries.length) return showMessage(dom.items, 'empty', { text: 'No items' });
   const filtered = filterItems(entries, dom.tabSearch.value);
   if (!filtered.length) return showMessage(dom.items, 'empty', { text: 'No items match' });
@@ -304,6 +308,7 @@ async function init() {
   await loadRecord();
   const { view } = await chrome.storage.local.get('view');
   const sameVersion = view?.ver === state.ver;
+  if (sameVersion) dom.customOnly.checked = !!view.customOnly;
   if (sameVersion && !typedEarly) {
     dom.objSearch.value = view.objSearch ?? '';
     dom.objSearch.select(); // the first keystroke replaces the restored text
@@ -333,6 +338,7 @@ dom.version.addEventListener('change', async () => {
 });
 
 dom.objSearch.addEventListener('input', debounce(() => { renderList(); saveView(); }, 200));
+dom.customOnly.addEventListener('change', () => { renderItemsView(); saveView(); });
 dom.tabSearch.addEventListener('input', debounce(() => { renderItemsView(); saveView(); }, 200));
 dom.objList.addEventListener('scroll', debounce(saveView, 200));
 dom.items.addEventListener('scroll', debounce(saveView, 200));
