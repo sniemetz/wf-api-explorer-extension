@@ -41,9 +41,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px 500px
 section { min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 #left input, #tabSearch { width: 100%; }
 #searchRow { display: flex; align-items: center; gap: 8px; }
-#customOnlyLabel { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-#customOnlyLabel .badge { margin-right: 0; }
-#customOnlyLabel[hidden] { display: none; }
+#fieldFilterRow { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+#fieldFilterRow[hidden] { display: none; }
+#fieldFilter { min-width: 4.5em; }
 #searchRow #tabSearch { flex: 1; min-width: 0; width: auto; }
 #objList, #items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--line); border-radius: 4px; }
 #right { border: 1px solid var(--line); border-radius: 4px; padding: 6px; }

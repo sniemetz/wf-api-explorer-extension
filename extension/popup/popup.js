@@ -6,6 +6,7 @@ import { createSync } from '../lib/sync.js';
 import { loadVersions } from '../lib/bootstrap.js';
 import { defaultVersion } from '../lib/versions.js';
 import { filterObjects, filterItems } from '../lib/filter.js';
+import { nextFieldFilter, readFieldFilter, applyFieldFilter } from '../lib/fieldFilter.js';
 import { TABS, tabEntries, visibleAttrs, searchPlaceholder } from '../lib/detail.js';
 import { STATUS_KEY, describeStatus } from '../lib/refreshJob.js';
 import { createFieldStore } from '../lib/fieldStore.js';
@@ -29,7 +30,7 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   version: $('version'), note: $('note'), objSearch: $('objSearch'), objList: $('objList'),
   hint: $('hint'), detail: $('detail'), refresh: $('refresh'),
-  detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), customOnly: $('customOnly'), customOnlyLabel: $('customOnlyLabel'), items: $('items'),
+  detailHead: $('detailHead'), tabs: $('tabs'), tabSearch: $('tabSearch'), fieldFilter: $('fieldFilter'), fieldFilterRow: $('fieldFilterRow'), items: $('items'),
   instancesBtn: $('instancesBtn'), mainView: $('mainView'), instancesView: $('instancesView'), bottomRow: $('bottomRow'),
   instSelect: $('instSelect'), instDot: $('instDot'), instFetched: $('instFetched'), instPull: $('instPull'), instStatus: $('instStatus'),
   instList: $('instList'), instNew: $('instNew'), instDelete: $('instDelete'), instBack: $('instBack'), instRight: $('instRight'),
@@ -37,8 +38,9 @@ const dom = {
 
 const state = {
   ver: null, apiVer: null, record: null, instanceId: null, instanceOrigin: null, optionsMem: new Map(), objects: [], selected: null, listToken: 0,
-  detailToken: 0, detail: null, tab: 'fields', expanded: new Set(),
+  detailToken: 0, detail: null, tab: 'fields', expanded: new Set(), fieldFilter: 'all',
 };
+const FILTER_LABELS = { all: 'All', standard: 'Standard', custom: 'Custom' };
 
 function setNote(text) {
   dom.note.hidden = !text;
@@ -52,7 +54,7 @@ function objectsFrom(entry) {
 function saveView() {
   chrome.storage.local.set({ view: {
     ver: state.ver, objCode: state.selected?.objCode ?? null, tab: state.tab,
-    objSearch: dom.objSearch.value, tabSearch: dom.tabSearch.value, customOnly: dom.customOnly.checked,
+    objSearch: dom.objSearch.value, tabSearch: dom.tabSearch.value, fieldFilter: state.fieldFilter,
     expanded: [...state.expanded], objScroll: dom.objList.scrollTop, itemsScroll: dom.items.scrollTop,
   } }).catch(() => {});
 }
@@ -143,10 +145,11 @@ function customDetail(attrs) {
 function renderItemsView() {
   if (!state.detail) return;
   let entries = entriesFor(state.tab);
-  // The checkbox shows on the Fields tab when the object has custom fields; a hidden box never filters.
+  // The button shows on the Fields tab when the object has custom fields; a hidden button never filters.
   const hasCustom = state.tab === 'fields' && entries.some(([, a]) => a?.custom);
-  dom.customOnlyLabel.hidden = !hasCustom;
-  if (hasCustom && dom.customOnly.checked) entries = entries.filter(([, a]) => a?.custom);
+  dom.fieldFilterRow.hidden = !hasCustom;
+  dom.fieldFilter.textContent = FILTER_LABELS[state.fieldFilter];
+  if (hasCustom) entries = applyFieldFilter(entries, state.fieldFilter);
   if (!entries.length) return showMessage(dom.items, 'empty', { text: 'No items' });
   const filtered = filterItems(entries, dom.tabSearch.value);
   if (!filtered.length) return showMessage(dom.items, 'empty', { text: 'No items match' });
@@ -308,7 +311,7 @@ async function init() {
   await loadRecord();
   const { view } = await chrome.storage.local.get('view');
   const sameVersion = view?.ver === state.ver;
-  if (sameVersion) dom.customOnly.checked = !!view.customOnly;
+  if (sameVersion) state.fieldFilter = readFieldFilter(view);
   if (sameVersion && !typedEarly) {
     dom.objSearch.value = view.objSearch ?? '';
     dom.objSearch.select(); // the first keystroke replaces the restored text
@@ -338,7 +341,7 @@ dom.version.addEventListener('change', async () => {
 });
 
 dom.objSearch.addEventListener('input', debounce(() => { renderList(); saveView(); }, 200));
-dom.customOnly.addEventListener('change', () => { renderItemsView(); saveView(); });
+dom.fieldFilter.addEventListener('click', () => { state.fieldFilter = nextFieldFilter(state.fieldFilter); renderItemsView(); saveView(); });
 dom.tabSearch.addEventListener('input', debounce(() => { renderItemsView(); saveView(); }, 200));
 dom.objList.addEventListener('scroll', debounce(saveView, 200));
 dom.items.addEventListener('scroll', debounce(saveView, 200));

@@ -198,6 +198,15 @@ categoryParameters:parameter:fieldDefinition:*
 - Auth: remove the `/login` retry navigation. Keep both landing triggers (`experience.adobe.com` and the instance origin outside `/login`). No extra "Check again" button.
 - Production login tracking: keep `webNavigation` (decided 2026-12-21; proven by the spike; `tabs` shows the same install warning and would need verification for the `experience.adobe.com` landing).
 - `minimum_chrome_version`: 127.
+- Fields tab filter (decided 2026-12-26, replaces the v2.0.1 "[custom] only" checkbox):
+  - One cycle button before the search box. Order: All (default) > Standard > Custom > All.
+  - The label shows the current state, not the next one.
+  - Standard = non-custom fields only. Standard and Custom never overlap.
+  - The button shows only if the selected object has custom fields (same rule as v2.0.1).
+  - State persists in `view`, global across objects. Stored `customOnly` true maps to Custom, false to All.
+  - A hidden button never filters (the filter applies only when the button shows).
+  - Every Workfront object has standard fields (user statement, 2026-12-26). Standard is never empty, so no special empty message. The existing "No items match" message covers search results.
+  - Rejected: 3-segment toggle, dropdown.
 
 ## 11. Open items
 
