@@ -11,6 +11,7 @@ A Chrome extension that shows the Workfront API object metadata, the same data a
 - **Object search:** filters the object list by display name and by API name. Type 3 or more characters to match anywhere in the name or API code. Shorter text matches the start of a word.
 - **Five tabs per object:** Fields, References, Collections, Search, Actions. Items show the display name and the API name.
 - **Search inside a tab:** a second search box filters the items of the active tab by display name and API name.
+- **Field filter:** on the Fields tab, the **Filter fields** button cycles All, Standard, Custom. Standard shows non-custom fields only. The button shows when the object has custom fields from a connected instance. The setting persists.
 - **Item details:** expand an item to see its attributes (type, flags, possible values, arguments). Empty attributes are hidden. A linked object type is a link that opens that object.
 - **Click-to-copy API names:** click an API name in the object list, the object heading, or an item to copy it.
 - **Version dropdown:** the versions the Explorer offers, plus newer versions that the API itself serves. Only versions that answer are listed.
