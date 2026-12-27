@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFieldsJob, describeFieldsStatus, STATUS_KEY } from '../extension/lib/fieldsJob.js';
+import { createFieldsJob, describeFieldsStatus, bottomStatus, STATUS_KEY } from '../extension/lib/fieldsJob.js';
 import { createFieldStore } from '../extension/lib/fieldStore.js';
 import { createInstanceStore } from '../extension/lib/instanceStore.js';
 import { makeInstance } from '../extension/lib/instance.js';
@@ -115,4 +115,23 @@ test('describeFieldsStatus gives text for each state', () => {
   assert.equal(describeFieldsStatus({ state: 'done', fieldCount: 1 }).text, '1 custom field');
   assert.equal(describeFieldsStatus({ state: 'done', fieldCount: 376 }).text, '376 custom fields');
   assert.equal(describeFieldsStatus({ state: 'done', fieldCount: 1 }).busy, false);
+});
+
+test('bottomStatus shows the status line only for the selected instance', () => {
+  const status = { text: 'Pulling custom fields', busy: true, instanceId: 'a' };
+  assert.deepEqual(bottomStatus({ status, selectedId: 'a', storedCount: 5 }), { text: 'Pulling custom fields', busy: true });
+  assert.deepEqual(bottomStatus({ status: { text: 'Could not reach Workfront. Stored fields kept.', busy: false, instanceId: 'a' }, selectedId: 'a', storedCount: 5 }).text, 'Could not reach Workfront. Stored fields kept.');
+});
+
+test('bottomStatus falls back to the stored count of the selected instance (no stale count after a switch)', () => {
+  const status = { text: '376 custom fields', busy: false, instanceId: 'a' };
+  assert.deepEqual(bottomStatus({ status, selectedId: 'b', storedCount: 12 }), { text: '12 custom fields', busy: false });
+  assert.equal(bottomStatus({ status: { text: '', busy: false, instanceId: null }, selectedId: 'b', storedCount: 1 }).text, '1 custom field');
+  assert.equal(bottomStatus({ status, selectedId: 'b', storedCount: 0 }).text, 'No custom fields found');
+});
+
+test('bottomStatus is empty when nothing is selected or the instance was never pulled', () => {
+  const status = { text: '376 custom fields', busy: false, instanceId: 'a' };
+  assert.deepEqual(bottomStatus({ status, selectedId: null, storedCount: null }), { text: '', busy: false });
+  assert.deepEqual(bottomStatus({ status, selectedId: 'b', storedCount: null }), { text: '', busy: false });
 });

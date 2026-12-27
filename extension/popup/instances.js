@@ -2,7 +2,7 @@
 import { el } from './render.js';
 import { createArmed } from './armed.js';
 import { makeInstance } from '../lib/instance.js';
-import { describeFieldsStatus, STATUS_KEY } from '../lib/fieldsJob.js';
+import { describeFieldsStatus, bottomStatus, STATUS_KEY } from '../lib/fieldsJob.js';
 import { createStatusCache, createCheck, dotInfo } from '../lib/connStatus.js';
 
 const when = (ts) => (ts ? new Date(ts).toLocaleString() : 'no data');
@@ -16,7 +16,7 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     dom.bottomRow.hidden = true;
     return { load: async () => {} };
   }
-  const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false, status: { text: '', busy: false, instanceId: null }, pane: null, probing: new Set() };
+  const st = { list: [], selected: null, viewId: null, form: null, formError: '', note: '', running: false, storedCount: { id: null, n: null }, status: { text: '', busy: false, instanceId: null }, pane: null, probing: new Set() };
 
   // Live probe, cached 60 s in popup memory (spec v2 sec 3).
   const check = createCheck({
@@ -84,6 +84,8 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
     dom.instFetched.textContent = c ? `Last pull: ${when(c.fieldsFetchedAt)}` : '';
     dom.instPull.disabled = st.running || !c;
     dom.instDot.hidden = !c;
+    paintStatus();
+    refreshCount();
     if (c) {
       const a = dotAttrs(c.id);
       dom.instDot.className = a.class;
@@ -148,12 +150,23 @@ export function initInstances({ dom, instanceStore, fieldStore, getVersion, onCh
   }
   function paintStatus() {
     const { text, busy, instanceId } = st.status;
-    const fill = (node) => (busy ? node.replaceChildren(el('span', { class: 'spinner' }), text) : (node.textContent = text));
-    fill(dom.instStatus);
+    const fill = (node, t, b) => (b ? node.replaceChildren(el('span', { class: 'spinner' }), t) : (node.textContent = t));
+    const storedCount = st.storedCount.id === st.selected ? st.storedCount.n : null;
+    const bottom = bottomStatus({ status: st.status, selectedId: st.selected, storedCount });
+    fill(dom.instStatus, bottom.text, bottom.busy);
     if (st.pane) {
       st.pane.status.textContent = '';
-      if (instanceId === st.pane.id) fill(st.pane.status);
+      if (instanceId === st.pane.id) fill(st.pane.status, text, busy);
     }
+  }
+
+  // Stored field count of the selected instance, read from the field store. Repaints the status line when it arrives.
+  async function refreshCount() {
+    const id = st.selected;
+    const rec = id ? await fieldStore.get(id) : null;
+    if (id !== st.selected) return;
+    st.storedCount = { id, n: rec?.fields ? Object.keys(rec.fields).length : null };
+    paintStatus();
   }
 
   function renderForm() {

@@ -207,6 +207,12 @@ categoryParameters:parameter:fieldDefinition:*
   - A hidden button never filters (the filter applies only when the button shows).
   - Every Workfront object has standard fields (user statement, 2026-12-26). Standard is never empty, so no special empty message. The existing "No items match" message covers search results.
   - Rejected: 3-segment toggle, dropdown.
+- Bottom-row field count (decided 2026-12-27, fixes a stale count after switching the instance dropdown):
+  - Root cause: `paintStatus()` filled the bottom row with the last status text and ignored `instanceId`, so a count from instance 1 stayed visible for instance 2.
+  - Fix, option 3 (both): the bottom row shows the transient status (progress, errors) only when `status.instanceId` is the selected instance. Otherwise it shows the stored count of the selected instance (`fieldStore.get(id)`, `Object.keys(fields).length`).
+  - No stored record (never pulled) or no selected instance: the line is empty.
+  - Pure function `bottomStatus({ status, selectedId, storedCount })` in `lib/fieldsJob.js`, covered by tests in `test/fieldsJob.test.js`.
+  - Rejected: hide on mismatch only (count blank for other instances), stored count only (loses progress and errors).
 
 ## 11. Open items
 

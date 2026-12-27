@@ -60,3 +60,11 @@ export function describeFieldsStatus(status) {
   const n = status.fieldCount ?? 0;
   return { busy: false, text: n === 0 ? 'No custom fields found' : `${n} custom field${n === 1 ? '' : 's'}` };
 }
+
+// Bottom-row line: the transient status only for the selected instance, else the stored count of that instance.
+export function bottomStatus({ status, selectedId, storedCount }) {
+  if (!selectedId) return { text: '', busy: false };
+  if (status?.text && status.instanceId === selectedId) return { text: status.text, busy: !!status.busy };
+  if (storedCount == null) return { text: '', busy: false };
+  return { text: describeFieldsStatus({ state: 'done', fieldCount: storedCount }).text, busy: false };
+}
