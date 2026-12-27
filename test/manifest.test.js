@@ -28,6 +28,6 @@ test('minimum Chrome version is 127', () => {
   assert.equal(m.minimum_chrome_version, '127');
 });
 
-test('version is 2.0.2', () => {
-  assert.equal(m.version, '2.0.2');
+test('version is 2.0.3', () => {
+  assert.equal(m.version, '2.0.3');
 });
